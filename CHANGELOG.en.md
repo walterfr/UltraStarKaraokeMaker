@@ -4,7 +4,9 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
-## [Unreleased]
+## [2.10.0] - 2026-11-30
+
+Contributions by @FLoggedful (PRs #39, #41, #42 and #43). Thank you!
 
 ### Added
 
@@ -21,6 +23,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Each action is a single `Ctrl+Z`.
 - **Tidier Review legend:** note colours become one row of items with short labels and no dashes, and the shortcuts move from a run-on line into a collapsible "⌨ Keyboard shortcuts" panel in four groups (Notes, Edit, Play and navigate, Play along) with drawn keys. Shortcuts that already existed but were not listed are included (`C`…`B`, `Tab`, `N`, `M`, `P`).
 - **Metronome click in the Review** ("🥁 Click" volume control, 0 = off, which is the default; shortcut `T` turns it on and off without losing the volume): a click on each beat during playback, at the `#BPM` tempo (folded into 70-180 per minute) and lined up with the song's attacks, measured from the decoded audio, since `#GAP` is where the first note starts, not a downbeat.
+
+### Changed
+
+- **CI:** pull requests from forks build without signing the updater (GitHub does not hand the key to forks, and the build failed at signing).
 
 ### Fixed
 

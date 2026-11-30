@@ -4,7 +4,9 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
-## [Não lançado]
+## [2.10.0] - 2026-11-30
+
+Contribuições de @FLoggedful (PRs #39, #41, #42 e #43). Obrigado!
 
 ### Adicionado
 
@@ -21,6 +23,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
   - Cada ação é um único `Ctrl+Z`.
 - **Legenda da Revisão mais limpa:** as cores das notas viram uma linha de itens com rótulos curtos, sem travessão, e os atalhos saem da linha corrida para um painel recolhível "⌨ Atalhos do teclado", em quatro grupos (Notas, Editar, Tocar e navegar, Tocar junto) com as teclas desenhadas. Entram atalhos que já existiam e não estavam listados (`C`…`B`, `Tab`, `N`, `M`, `P`).
 - **Clique de metrônomo na Revisão** (controle de volume "🥁 Clique", 0 = desligado, que é o padrão; atalho `T` liga e desliga sem perder o volume): um clique a cada tempo durante o playback, no andamento do `#BPM` (dobrado/dividido para 70-180 por minuto) e alinhado aos ataques da música, medidos no áudio decodificado, já que o `#GAP` é onde a 1ª nota começa, não um tempo forte.
+
+### Alterado
+
+- **CI:** PR vindo de fork compila sem assinar o updater (o GitHub não entrega a chave a forks, e o build falhava na assinatura).
 
 ### Corrigido
 

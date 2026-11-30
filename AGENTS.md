@@ -154,9 +154,9 @@ Esta seção junta o que estava só na memória privada do Claude Code, para qua
 
 Proposta de redesign WinUI 3 recusada (reescrita de stack; o app é gerador batch + revisão, e a revisão já é ~80% do "editor" proposto). Se retomar, nesta ordem: (1) trocar as cores hex de `src/index.css` por variáveis CSS (hoje zero variáveis); (2) polish (raio 8, `:focus-visible`, tooltips com atalho); (3) curva de pitch de referência atrás das notas na revisão; (4) tap-sync com `Espaço`; tecla `G` para golden.
 
-## Próximos passos (atualizado em 20/11/2026, após a v2.9.0)
+## Próximos passos (atualizado em 30/11/2026, após a v2.10.0)
 
-Estado: **v2.9.0** (v2.6.1: lote 1, bloco A + D1 + D4; v2.7.0: B1+B2 e parte do B3; v2.8.0: C7, D2, E1-E3; v2.9.0: A8, resto do B3, E4; G1/G2 e C2 medidos e descartados; CSP conferida à mão no app compilado em 14/11). O resto está em aberto. A lista junta a auditoria de 13/11, a verificação da v2.6.0 e a análise do `vicsaizo/Karaokiza`.
+Estado: **v2.10.0** (v2.10.0: PRs #39 (setup sem NVIDIA, issue #38), #41 (teclado MIDI, piano, metrônomo), #42 (dividir/copiar/colar/duplicar notas) e #43 (Whisper "auto" na auto-transcrição) de @FLoggedful, mais CI de PR de fork sem assinar o updater; v2.6.1: lote 1, bloco A + D1 + D4; v2.7.0: B1+B2 e parte do B3; v2.8.0: C7, D2, E1-E3; v2.9.0: A8, resto do B3, E4; G1/G2 e C2 medidos e descartados; CSP conferida à mão no app compilado em 14/11). O resto está em aberto. A lista junta a auditoria de 13/11, a verificação da v2.6.0 e a análise do `vicsaizo/Karaokiza`.
 
 Legenda: esforço **P** (até 1 h), **M** (meio dia), **G** (mais de um dia). **[medir]** = mexe no alinhamento, só entra depois de medir no lote inteiro (`--seed-set`).
 
@@ -208,6 +208,14 @@ Já feito e fora da lista: arbitragem por música com Whisper guardado (`prefer_
 | E2 | **Feito em 14/11, lançado na v2.8.0.** Fixar as actions de terceiros por SHA (0 de 22 hoje; o release assina o updater) | P |
 | E3 | **Feito em 14/11, lançado na v2.8.0** (`npm test` no build do Windows, Node 22; pytest já rodava em ubuntu). Rodar `npm test` no CI e pytest também no Linux | P |
 | E4 | **Feito em 20/11, lançado na v2.9.0:** `hard_anchor_runs`, `plan_blocks`, `align_lyrics_ctc` e `snap_line_starts` foram para `eval/ab_align.py` (testes seguem em `test_ctc_align_logic.py`); `align_file` apagado (sem chamador). Pedido original: tirar de `ctc_align.py` o código só usado por `eval/ab_align.py` (`hard_anchor_runs`, `plan_blocks`, `align_lyrics_ctc`, `snap_line_starts`, `align_file`) | P |
+
+### H. Contribuições externas (30/11)
+
+| ID | Item | Esforço |
+|---|---|---|
+| H1 | PR #40 (GPU AMD no Windows via ROCm, @FLoggedful): revisar antes de decidir. NVIDIA e CPU não podem mudar; o caminho AMD usa torch 2.9.1 alpha da AMD com `--overrides` sobre o pin do whisperx | M |
+| H2 | Revisão de #41/#42, achados baixos não corrigidos: `connectMidi` duas vezes ao mesmo tempo (auto + clique, ou StrictMode no `tauri dev`) vaza os listeners `midi-message`/`midi-devices`; gravação com `R` só tira snapshot na 1ª mudança do passe, então outra edição no meio mistura o undo | P |
+| H3 | Testar no app com teclado MIDI real: porta presa por outro programa não reconecta a cada 2 s; desplugar com tecla segurada solta a nota; corte com o mouse; clique do metrônomo | P (manual) |
 
 ### F. Pendências antigas
 
