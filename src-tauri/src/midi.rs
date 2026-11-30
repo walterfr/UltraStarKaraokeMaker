@@ -93,18 +93,24 @@ pub fn midi_start(window: Window, state: tauri::State<'_, MidiState>) -> Result<
         std::thread::Builder::new()
             .name("uskmaker-midi".into())
             .spawn(move || {
-                let (mut conns, mut names) = native::connect_all(&window);
-                let _ = ready_tx.send(names.clone());
+                // compara com TODAS as portas vistas, não só as conectadas: uma
+                // porta presa por outro programa nunca entra em `names`, e as
+                // listas nunca bateriam - reabriria tudo a cada 2 s, e a tecla
+                // solta nessa janela perderia o note-off
+                let mut seen = native::port_names();
+                let (mut conns, names) = native::connect_all(&window);
+                let _ = ready_tx.send(names);
                 loop {
                     match stop_rx.recv_timeout(Duration::from_secs(2)) {
                         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                             // plugou/desplugou? (comparar nomes é barato)
-                            if native::port_names() != names {
+                            let now = native::port_names();
+                            if now != seen {
+                                seen = now;
                                 conns.clear(); // fecha as antigas antes de reabrir
-                                let (c, n) = native::connect_all(&window);
+                                let (c, names) = native::connect_all(&window);
                                 conns = c;
-                                names = n;
-                                let _ = window.emit("midi-devices", names.clone());
+                                let _ = window.emit("midi-devices", names);
                             }
                         }
                         _ => break, // midi_stop (ou o estado sumiu): encerra e solta as conexões

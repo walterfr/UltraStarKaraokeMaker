@@ -24,7 +24,16 @@ import { useI18n } from "../i18n";
 import LyricTimingPanel from "./LyricTimingPanel";
 import PianoKeyboard from "./PianoKeyboard";
 import ShortcutLegend from "./ShortcutLegend";
-import { copyNotes, duplicateNotes, extendNote, insertClip, sliceBeat, splitNote, type NoteClip } from "./noteEdit";
+import {
+  copyNotes,
+  duplicateNotes,
+  extendNote,
+  insertClip,
+  roomAfter,
+  sliceBeat,
+  splitNote,
+  type NoteClip,
+} from "./noteEdit";
 import { BufferPlayer, ReviewAudio } from "./bufferPlayer";
 import {
   approvedSettledForRows,
@@ -1853,6 +1862,23 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   }, []);
   const pressedKeySet = useMemo(() => new Set(pressedKeys), [pressedKeys]);
 
+  // solta tudo e cala o sintetizador: um teclado desplugado com tecla
+  // segurada nunca manda o note-off, e a nota ficaria presa
+  const releaseAllKeys = useCallback(() => {
+    keySynthRef.current?.allOff();
+    heldKeysRef.current.clear();
+    setHeldLabel(null);
+    setPressedKeys([]);
+    draw();
+  }, [draw]);
+  const onMidiDevices = useCallback(
+    (names: string[]) => {
+      releaseAllKeys();
+      setMidiDevices(names);
+    },
+    [releaseAllKeys]
+  );
+
   // `auto`: conexão automática ao abrir a tela - falha calada (sem aviso
   // vermelho); o botão continua lá para tentar de novo.
   const connectMidi = useCallback(
@@ -1860,7 +1886,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       setMidiError(null);
       try {
         keySynth();
-        const cleanup = await openMidiInputs((ev) => onMidiEventRef.current(ev), setMidiDevices);
+        const cleanup = await openMidiInputs((ev) => onMidiEventRef.current(ev), onMidiDevices);
         // a tela pode ter fechado enquanto as entradas abriam
         if (!midiMountedRef.current) {
           cleanup();
@@ -1873,7 +1899,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         console.error("abrir o MIDI falhou:", e);
       }
     },
-    [keySynth, t]
+    [keySynth, onMidiDevices, t]
   );
 
   const toggleMidi = useCallback(async () => {
@@ -1881,19 +1907,15 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     if (midiEnabled) {
       midiCleanupRef.current?.();
       midiCleanupRef.current = null;
-      keySynthRef.current?.allOff();
-      heldKeysRef.current.clear();
-      setHeldLabel(null);
-      setPressedKeys([]);
+      releaseAllKeys();
       setMidiDevices([]);
       setMidiEnabled(false);
       storeMidiAuto(false); // desligou no botão: não conecta sozinho da próxima vez
-      draw();
       return;
     }
     storeMidiAuto(true);
     await connectMidi(false);
-  }, [midiAvailable, midiEnabled, draw, connectMidi]);
+  }, [midiAvailable, midiEnabled, releaseAllKeys, connectMidi]);
 
   // No Windows o teclado MIDI conecta sozinho ao abrir a Revisão: a leitura é
   // nativa (sem pedido de permissão) e um teclado plugado depois entra em até
@@ -2737,23 +2759,23 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   /** Ctrl+D: uma nota estende a palavra com "~"; várias viram cópia exata logo depois. */
   function duplicateSelection(): boolean {
     const idxs = selectionIdxs();
-    if (!songRef.current || idxs.length === 0) return false;
+    const s = songRef.current;
+    if (!s || idxs.length === 0) return false;
+    // confere ANTES do mutate: depois dele o redo já foi limpo e a tela marcada
+    // como alterada, mesmo sem mudança nenhuma
+    if (idxs.length === 1 && roomAfter(s, idxs[0]) < 1) {
+      setStatusMsg(tRef.current("extendNoRoom"));
+      return true;
+    }
     let placed: number[] = [];
-    let noRoom = false;
     mutate((d) => {
       if (idxs.length === 1) {
         const i = extendNote(d, idxs[0]);
         placed = i === null ? [] : [i];
-        noRoom = i === null;
       } else {
         placed = duplicateNotes(d, idxs);
       }
     });
-    if (noRoom) {
-      historyRef.current.pop(); // nada mudou: sem Ctrl+Z vazio
-      setStatusMsg(tRef.current("extendNoRoom"));
-      return true;
-    }
     selectNotes(placed);
     return true;
   }

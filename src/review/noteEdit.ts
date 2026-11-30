@@ -80,6 +80,21 @@ export function splitNote<T extends NoteLike>(song: SongLike<T>, idx: number, at
 }
 
 /**
+ * Beats livres entre o fim da nota `idx` e o início da seguinte (Infinity sem
+ * nota depois, 0 se `idx` não existe). Menos de 1 = o Ctrl+D não tem onde
+ * estender; a ReviewScreen confere ANTES do `mutate` para não sujar o histórico.
+ */
+export function roomAfter(song: SongLike<NoteLike>, idx: number): number {
+  const n = song.notes[idx];
+  if (!n) return 0;
+  const at = n.start_beat + n.duration_beats;
+  const nextStart = Math.min(
+    ...song.notes.filter((x, i) => i !== idx && x.start_beat >= at).map((x) => x.start_beat)
+  );
+  return nextStart - at;
+}
+
+/**
  * Estende a palavra: uma continuação "~" logo depois da nota (o Ctrl+D de uma
  * nota só), do mesmo tamanho dela mas sem passar do início da nota seguinte -
  * a palavra que se arrasta para onde a próxima começa. Como no corte, a quebra
@@ -88,13 +103,9 @@ export function splitNote<T extends NoteLike>(song: SongLike<T>, idx: number, at
  */
 export function extendNote<T extends NoteLike>(song: SongLike<T>, idx: number): number | null {
   const n = song.notes[idx];
-  if (!n) return null;
+  const room = roomAfter(song, idx);
+  if (!n || room < 1) return null;
   const at = n.start_beat + n.duration_beats;
-  const nextStart = Math.min(
-    ...song.notes.filter((x, i) => i !== idx && x.start_beat >= at).map((x) => x.start_beat)
-  );
-  const room = nextStart - at; // Infinity sem nota depois
-  if (room < 1) return null;
   const [first, second] = continuationTexts(n.text);
   const next = clone(n);
   next.start_beat = at;

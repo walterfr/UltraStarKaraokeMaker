@@ -8,6 +8,7 @@ import {
   duplicateNotes,
   extendNote,
   insertClip,
+  roomAfter,
   sliceBeat,
   splitNote,
 } from "../src/review/noteEdit.ts";
@@ -75,6 +76,14 @@ test("extendNote para no início da nota seguinte; sem espaço não estende", ()
   const cheia = song([n(0, 4, "sol "), n(4, 2, "e ")]);
   assert.equal(extendNote(cheia, 0), null);
   assert.deepEqual(texts(cheia), ["sol ", "e "]);
+});
+
+test("roomAfter: a Revisão confere o espaço do Ctrl+D antes de mexer no histórico", () => {
+  const s = song([n(0, 4, "sol "), n(4, 2, "e "), n(10, 2, "mar ")]);
+  assert.equal(roomAfter(s, 0), 0); // colada: Ctrl+D não muda nada, não pode virar passo de Ctrl+Z
+  assert.equal(roomAfter(s, 1), 4);
+  assert.equal(roomAfter(s, 2), Infinity); // última nota: sempre estende
+  assert.equal(roomAfter(s, 9), 0);
 });
 
 test("copyNotes guarda posição relativa, as quebras entre as notas e o tamanho do trecho", () => {
