@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **AI Environment Setup Without NVIDIA on Windows:** since v2.2.0 the dependencies step failed on every machine without an NVIDIA card (`Failed to parse: '-'`): PowerShell handed the `audio-separator[cpu]` package to uv one letter per argument. NVIDIA machines were not affected.
+- **Auto-transcription and missing-lyrics detection with the "auto" model:** the app's default Whisper model is "auto", and these two steps passed it straight to faster-whisper, which rejects the name (`Invalid model size 'auto'`). Without lyrics (auto-transcription) generation failed; with lyrics, the missing-lyrics detection silently failed on every song (only visible in `pipeline_debug.log`). Both now resolve the Whisper model and device the way alignment already did (`whisper_for`).
 
 ## [2.9.0] - 2026-11-20
 
