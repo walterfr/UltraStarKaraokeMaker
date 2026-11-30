@@ -79,11 +79,21 @@ jobs:
       - name: Testes do src-tauri
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
+      # Sem a chave do updater (PR de fork não recebe secrets), compila sem os
+      # artefatos do updater em vez de falhar ao assinar. Ver build-windows.yml.
       - name: Build dos pacotes
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-        run: npm run tauri build
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            npm run tauri build
+          else
+            echo "::warning::Sem TAURI_SIGNING_PRIVATE_KEY (PR de fork?): build sem artefatos do updater."
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+            echo '{"bundle":{"createUpdaterArtifacts":false}}' > "$RUNNER_TEMP/no-updater.json"
+            npm run tauri build -- --config "$RUNNER_TEMP/no-updater.json"
+          fi
 
       # O bundler do Tauri v2 converte "USKMaker" (camelCase) em "usk-maker"
       # no DEBIAN/control. Normalizamos para "uskmaker" para que `apt`, `deb-get`

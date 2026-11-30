@@ -70,11 +70,27 @@ jobs:
 
       # O tauri.conf.json já roda `npm run build` (beforeBuildCommand), então
       # o front-end é montado dentro deste passo.
+      #
+      # PR vindo de fork não recebe os secrets do repositório: a chave do
+      # updater chega vazia e o `tauri build` falha ao assinar ("failed to
+      # decode secret key ... Missing comment in secret key"). Sem chave,
+      # compila sem os artefatos do updater (.sig); com chave (main, tags),
+      # assina como sempre. O --config vai por arquivo para não depender da
+      # citação de JSON entre npm e cmd.exe.
       - name: Build do instalador
+        shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-        run: npm run tauri build
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            npm run tauri build
+          else
+            echo "::warning::Sem TAURI_SIGNING_PRIVATE_KEY (PR de fork?): build sem artefatos do updater."
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+            echo '{"bundle":{"createUpdaterArtifacts":false}}' > "$RUNNER_TEMP/no-updater.json"
+            npm run tauri build -- --config "$RUNNER_TEMP/no-updater.json"
+          fi
 
       - name: Publicar o instalador como artefato
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
