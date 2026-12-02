@@ -448,6 +448,17 @@ if ($isAmd) {
     # the plain dependencies (sympy, networkx...) come from PyPI.
     & $uvExe pip install --python "$venvPython" @rocmTorchPin --index-url $torchIndex `
         --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match
+    # The pins live on AMD's nightly STAGING index: if that build is ever taken
+    # down, falling back to the CPU keeps the user working instead of failing
+    # the whole setup. From here on the AMD path is off ($isAmd drives step 6's
+    # overrides, the CTranslate2 ROCm step and the validation).
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warn2 "Could not install torch for ROCm $rocmFamily - falling back to CPU torch."
+        $isAmd = $false
+        $torchIndex = "https://download.pytorch.org/whl/cpu"
+        $torchLabel = 'CPU'
+        & $uvExe pip install --python "$venvPython" @torchPin --index-url $torchIndex
+    }
 } else {
     & $uvExe pip install --python "$venvPython" @torchPin --index-url $torchIndex
 }
@@ -653,6 +664,14 @@ if ($isAmd) {
             $ct2Exit = $LASTEXITCODE
             Pop-Location
             if ($ct2Exit -ne 0) { throw "uv could not install $($ct2Whl.Name)" }
+            # A wheel that installs but does not IMPORT (DLLs from another ROCm
+            # build) would take Whisper down entirely, CPU included: faster_whisper
+            # imports this same module, and the final validation does not load it.
+            & $venvPython -c "import torch, ctranslate2" 2>$null
+            if ($LASTEXITCODE -ne 0) {
+                & $uvExe pip install --python "$venvPython" --no-deps --reinstall "ctranslate2==$ct2Ver"
+                throw "the ROCm build of CTranslate2 does not import here - put the PyPI one back"
+            }
             Write-Ok "CTranslate2 $ct2Ver (ROCm) installed - Whisper on the GPU."
         } catch {
             Write-Warn2 "Could not set up Whisper on the GPU: $($_.Exception.Message)"

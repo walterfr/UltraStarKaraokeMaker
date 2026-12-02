@@ -214,7 +214,7 @@ Já feito e fora da lista: arbitragem por música com Whisper guardado (`prefer_
 
 | ID | Item | Esforço |
 |---|---|---|
-| H1 | PR #40 (GPU AMD no Windows via ROCm, @FLoggedful): revisar antes de decidir. NVIDIA e CPU não podem mudar; o caminho AMD usa torch 2.9.1 alpha da AMD com `--overrides` sobre o pin do whisperx | M |
+| H1 | **Mesclado em 02/12 (sem release ainda):** PR #40 (GPU AMD no Windows via ROCm, @FLoggedful), com dois ajustes nossos no `setup-sidecar.ps1`: torch ROCm que não instala cai para torch de CPU; CTranslate2 ROCm que não importa volta para o do PyPI. Não testado em AMD aqui (só a revisão: NVIDIA/CPU idênticos, 1175 pytest, 29 cargo test). Pedido original: revisar antes de decidir. NVIDIA e CPU não podem mudar; o caminho AMD usa torch 2.9.1 alpha da AMD com `--overrides` sobre o pin do whisperx | M |
 | H2 | Revisão de #41/#42, achados baixos não corrigidos: `connectMidi` duas vezes ao mesmo tempo (auto + clique, ou StrictMode no `tauri dev`) vaza os listeners `midi-message`/`midi-devices`; gravação com `R` só tira snapshot na 1ª mudança do passe, então outra edição no meio mistura o undo | P |
 | H3 | Testar no app com teclado MIDI real: porta presa por outro programa não reconecta a cada 2 s; desplugar com tecla segurada solta a nota; corte com o mouse; clique do metrônomo | P (manual) |
 
