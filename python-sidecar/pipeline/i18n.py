@@ -712,6 +712,16 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": ("[WARNING] Couldn't load the language's alignment model "
                "({model}): {err} - using the multilingual model."),
     },
+    "align.unwritten_repeat": {
+        "pt": ("[AVISO] Trecho cantado sem letra em {start}-{end} parece repetir \"{text}\", "
+               "que a letra traz menos vezes do que é cantado (refrão escrito uma vez só, "
+               "\"(2x)\", \"[Refrão]\"). Se for o caso, escreva o trecho por extenso a cada "
+               "repetição e gere de novo: a sincronia em volta dele pode ter saído errada."),
+        "en": ("[WARNING] Sung passage with no lyrics at {start}-{end} seems to repeat "
+               "\"{text}\", which the lyrics contain fewer times than it is sung (chorus "
+               "written only once, \"(2x)\", \"[Chorus]\"). If so, write the passage out at "
+               "every repetition and generate again: the sync around it may be wrong."),
+    },
     "align.ctc_lrc_blocks": {
         "pt": ("[INFO] Letra sincronizada APROVADA pelo usuário - {n} inícios de linha "
                "conferidos de ouvido limitam o alinhamento."),
