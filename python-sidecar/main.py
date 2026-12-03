@@ -1098,7 +1098,7 @@ def run_pipeline(
     creator: str | None = None,
     app_version: str | None = None,
     strict_lrc: bool = False,
-    verify_alignment: bool = False,
+    verify_alignment: bool | None = None,
 ):
     global _debug_log_path
 
@@ -1120,6 +1120,9 @@ def run_pipeline(
     # máquinas sem GPU NVIDIA quebravam com "Torch not compiled with CUDA".
     requested_device = device
     device = resolve_device(device)
+    if verify_alignment is None:
+        # C7 é padrão só com GPU: na CPU o Whisper a mais custa minutos por música.
+        verify_alignment = device == "cuda"
     debug_log(f"Device solicitado={requested_device!r} -> efetivo={device!r}")
     if _MIOPEN_DISABLED:
         debug_log("ROCm no Windows: MIOpen desligado (torch.backends.cudnn.enabled = False)")
@@ -1612,9 +1615,9 @@ if __name__ == "__main__":
     )
     parser.add_argument("--strict-lrc", action="store_true",
                         help="Força limites estritos de linha pelo .lrc (trava o alinhamento de versos; anti-colapso Rock/Metal)")
-    parser.add_argument("--verify-alignment", action=argparse.BooleanOptionalAction, default=True,
+    parser.add_argument("--verify-alignment", action=argparse.BooleanOptionalAction, default=None,
                         help="Modo verificação: roda também o Whisper quando o CTC é mantido, só para "
-                             "melhorar a marca de linhas suspeitas da revisão (não muda tempos; ~20 s a mais com GPU). Ligado por padrão; --no-verify-alignment desliga")
+                             "melhorar a marca de linhas suspeitas da revisão (não muda tempos; ~20 s a mais com GPU). Padrão: ligado com GPU, desligado na CPU")
     parser.add_argument("--audio-format", default="ogg", choices=["ogg", "mp3"],
                         help="Formato de saída de todos os áudios do pacote")
     parser.add_argument("--max-video-resolution", type=int, default=0,

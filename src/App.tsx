@@ -261,7 +261,8 @@ interface PersistedSettings {
   ytCookiesBrowser: string;
   romanize: boolean;
   strictLrc?: boolean;
-  // C7 virou padrão em 03/12: chave nova para quem já tinha salvo o `false` antigo do padrão.
+  // C7 é padrão com GPU desde 03/12. Chave nova (a antiga guardava o `false` do
+  // padrão velho); ausente = automático: ligado só se o torch vê a GPU.
   verifyAlignmentOn?: boolean;
   audioFormat: "ogg" | "mp3";
   maxVideoResolution: number;
@@ -455,7 +456,7 @@ function App() {
   const [fetchingInfo, setFetchingInfo] = useState(false);
   const [romanize, setRomanize] = useState(saved.romanize ?? false);
   const [strictLrc, setStrictLrc] = useState(saved.strictLrc ?? false);
-  const [verifyAlignment, setVerifyAlignment] = useState(saved.verifyAlignmentOn ?? true);
+  const [verifyAlignmentPref, setVerifyAlignmentPref] = useState<boolean | null>(saved.verifyAlignmentOn ?? null);
   const [audioFormat, setAudioFormat] = useState<"ogg" | "mp3">(saved.audioFormat ?? "ogg");
   const [maxVideoResolution, setMaxVideoResolution] = useState(saved.maxVideoResolution ?? 1080);
   const [outDir, setOutDir] = useState(saved.outDir ?? "");
@@ -502,6 +503,7 @@ function App() {
   // (ou hardware sem GPU). Vem de um probe SEPARADO e deferido — o gpuName do
   // env é só o hardware (nvidia-smi), que pode mentir se o torch caiu pra CPU.
   const [cudaOk, setCudaOk] = useState<boolean | null>(null);
+  const verifyAlignment = verifyAlignmentPref ?? cudaOk === true;
   const [reviewDir, setReviewDir] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<(PackageAnalysis & { dir: string }) | null>(null);
   const [librarySongs, setLibrarySongs] = useState<LibrarySongItem[] | null>(null);
@@ -635,9 +637,9 @@ function App() {
 
   // ------------------------------------------------ persistência leve
   useEffect(() => {
-    const settings: PersistedSettings = { sourceMode, language, outDir, withVideo, bgVideo, cleanWork, cleanExtras, withStems, duet, backtrack, keepHarmonies, yargExport, mp4Export, midiExport, whisperModel, ytCookiesBrowser, romanize, strictLrc, verifyAlignmentOn: verifyAlignment, audioFormat, maxVideoResolution };
+    const settings: PersistedSettings = { sourceMode, language, outDir, withVideo, bgVideo, cleanWork, cleanExtras, withStems, duet, backtrack, keepHarmonies, yargExport, mp4Export, midiExport, whisperModel, ytCookiesBrowser, romanize, strictLrc, verifyAlignmentOn: verifyAlignmentPref ?? undefined, audioFormat, maxVideoResolution };
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-  }, [sourceMode, language, outDir, withVideo, bgVideo, cleanWork, cleanExtras, withStems, duet, backtrack, keepHarmonies, yargExport, mp4Export, midiExport, whisperModel, ytCookiesBrowser, romanize, strictLrc, verifyAlignment, audioFormat, maxVideoResolution]);
+  }, [sourceMode, language, outDir, withVideo, bgVideo, cleanWork, cleanExtras, withStems, duet, backtrack, keepHarmonies, yargExport, mp4Export, midiExport, whisperModel, ytCookiesBrowser, romanize, strictLrc, verifyAlignmentPref, audioFormat, maxVideoResolution]);
 
   useEffect(() => {
     try {
@@ -2539,7 +2541,7 @@ function App() {
           <input
             type="checkbox"
             checked={verifyAlignment}
-            onChange={(e) => setVerifyAlignment(e.target.checked)}
+            onChange={(e) => setVerifyAlignmentPref(e.target.checked)}
             disabled={isRunning}
           />
           {t("verifyAlignmentLabel")}

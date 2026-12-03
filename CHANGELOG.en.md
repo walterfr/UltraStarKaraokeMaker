@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- **Verification mode on by default (C7):** Whisper now checks where each line starts in every song, which improves the suspicious-line mark in the Review (finds about 80% of the wrong lines, versus 66%). Costs about 20 s more per song with a GPU (much more without one); turn it off with the "Verification mode" checkbox or `--no-verify-alignment` in the CLI.
+- **Verification mode on by default (C7):** Whisper now checks where each line starts in every song, which improves the suspicious-line mark in the Review (finds about 80% of the wrong lines, versus 66%). It turns itself on only when the app runs on the GPU (about 20 s more per song; minutes on the CPU); turn it on or off with the "Verification mode" checkbox or `--verify-alignment` / `--no-verify-alignment` in the CLI.
 
 ### Added
 

@@ -8,7 +8,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Alterado
 
-- **Modo verificação ligado por padrão (C7):** o Whisper passa a conferir o início de cada linha em toda música, o que melhora a marca de linhas suspeitas na Revisão (encontra cerca de 80% das linhas erradas, contra 66%). Custa cerca de 20 s a mais por música com GPU (bem mais sem GPU); dá para desligar na caixa "Modo verificação" ou com `--no-verify-alignment` na CLI.
+- **Modo verificação ligado por padrão (C7):** o Whisper passa a conferir o início de cada linha em toda música, o que melhora a marca de linhas suspeitas na Revisão (encontra cerca de 80% das linhas erradas, contra 66%). Liga sozinho só quando o app usa a GPU (custa cerca de 20 s a mais por música; na CPU seriam minutos); dá para ligar ou desligar na caixa "Modo verificação" ou com `--verify-alignment` / `--no-verify-alignment` na CLI.
 
 ### Adicionado
 
