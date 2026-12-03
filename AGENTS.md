@@ -155,9 +155,9 @@ Esta seção junta o que estava só na memória privada do Claude Code, para qua
 
 Proposta de redesign WinUI 3 recusada (reescrita de stack; o app é gerador batch + revisão, e a revisão já é ~80% do "editor" proposto). Se retomar, nesta ordem: (1) trocar as cores hex de `src/index.css` por variáveis CSS (hoje zero variáveis); (2) polish (raio 8, `:focus-visible`, tooltips com atalho); (3) curva de pitch de referência atrás das notas na revisão; (4) tap-sync com `Espaço`; tecla `G` para golden.
 
-## Próximos passos (atualizado em 30/11/2026, após a v2.10.0)
+## Próximos passos (atualizado em 02/12/2026, após a v2.11.0)
 
-Estado: **v2.10.0** (v2.10.0: PRs #39 (setup sem NVIDIA, issue #38), #41 (teclado MIDI, piano, metrônomo), #42 (dividir/copiar/colar/duplicar notas) e #43 (Whisper "auto" na auto-transcrição) de @FLoggedful, mais CI de PR de fork sem assinar o updater; v2.6.1: lote 1, bloco A + D1 + D4; v2.7.0: B1+B2 e parte do B3; v2.8.0: C7, D2, E1-E3; v2.9.0: A8, resto do B3, E4; G1/G2 e C2 medidos e descartados; CSP conferida à mão no app compilado em 14/11). O resto está em aberto. A lista junta a auditoria de 13/11, a verificação da v2.6.0 e a análise do `vicsaizo/Karaokiza`.
+Estado: **v2.11.0** (v2.11.0: PR #40, GPU AMD no Windows via ROCm, com os fallbacks para CPU; v2.10.0: PRs #39 (setup sem NVIDIA, issue #38), #41 (teclado MIDI, piano, metrônomo), #42 (dividir/copiar/colar/duplicar notas) e #43 (Whisper "auto" na auto-transcrição) de @FLoggedful, mais CI de PR de fork sem assinar o updater; v2.6.1: lote 1, bloco A + D1 + D4; v2.7.0: B1+B2 e parte do B3; v2.8.0: C7, D2, E1-E3; v2.9.0: A8, resto do B3, E4; G1/G2 e C2 medidos e descartados; CSP conferida à mão no app compilado em 14/11). O resto está em aberto. A lista junta a auditoria de 13/11, a verificação da v2.6.0 e a análise do `vicsaizo/Karaokiza`.
 
 Legenda: esforço **P** (até 1 h), **M** (meio dia), **G** (mais de um dia). **[medir]** = mexe no alinhamento, só entra depois de medir no lote inteiro (`--seed-set`).
 
@@ -214,7 +214,7 @@ Já feito e fora da lista: arbitragem por música com Whisper guardado (`prefer_
 
 | ID | Item | Esforço |
 |---|---|---|
-| H1 | **Mesclado em 02/12 (sem release ainda):** PR #40 (GPU AMD no Windows via ROCm, @FLoggedful), com dois ajustes nossos no `setup-sidecar.ps1`: torch ROCm que não instala cai para torch de CPU; CTranslate2 ROCm que não importa volta para o do PyPI. Não testado em AMD aqui (só a revisão: NVIDIA/CPU idênticos, 1175 pytest, 29 cargo test). Pedido original: revisar antes de decidir. NVIDIA e CPU não podem mudar; o caminho AMD usa torch 2.9.1 alpha da AMD com `--overrides` sobre o pin do whisperx | M |
+| H1 | **Mesclado em 02/12, lançado na v2.11.0:** PR #40 (GPU AMD no Windows via ROCm, @FLoggedful), com dois ajustes nossos no `setup-sidecar.ps1`: torch ROCm que não instala cai para torch de CPU; CTranslate2 ROCm que não importa volta para o do PyPI. Não testado em AMD aqui (só a revisão: NVIDIA/CPU idênticos, 1175 pytest, 29 cargo test). Pedido original: revisar antes de decidir. NVIDIA e CPU não podem mudar; o caminho AMD usa torch 2.9.1 alpha da AMD com `--overrides` sobre o pin do whisperx | M |
 | H2 | Revisão de #41/#42, achados baixos não corrigidos: `connectMidi` duas vezes ao mesmo tempo (auto + clique, ou StrictMode no `tauri dev`) vaza os listeners `midi-message`/`midi-devices`; gravação com `R` só tira snapshot na 1ª mudança do passe, então outra edição no meio mistura o undo | P |
 | H3 | Testar no app com teclado MIDI real: porta presa por outro programa não reconecta a cada 2 s; desplugar com tecla segurada solta a nota; corte com o mouse; clique do metrônomo | P (manual) |
 
