@@ -57,6 +57,14 @@ STAR_LOGP = 0.0
 # desistir - acima disso não é "um símbolo perdido", é outro alfabeto
 MAX_UNMAPPED_FRAC = 0.05
 
+# Como o .lrc restringe o CTC (item C3 do AGENTS.md): "hard" = partição dura
+# no tempo de cada linha (lrc_blocks, o de sempre); "soft" = Viterbi global com
+# o início de cada linha numa janela de ±LRC_ANCHOR_TOL_S (align_anchored).
+# O padrão só muda com medição do lote inteiro (eval/library_replay.py
+# --aligner app --lrc gold --lrc-mode soft).
+LRC_MODE = "hard"
+LRC_ANCHOR_TOL_S = 1.0
+
 
 def _fold(c: str) -> str:
     c = _SPECIAL_FOLDS.get(c, c)
@@ -403,7 +411,8 @@ def compute_emissions(
     return emissions, (stride or 320.0) / SAMPLE_RATE
 
 
-def ctc_viterbi(log_probs: np.ndarray, targets: list[int], blank: int = 0) -> list[tuple[int, int, float]]:
+def ctc_viterbi(log_probs: np.ndarray, targets: list[int], blank: int = 0,
+                state_window: tuple[np.ndarray, np.ndarray] | None = None) -> list[tuple[int, int, float]]:
     """
     Forced alignment CTC (Viterbi) sobre `log_probs` [T, C]: o caminho mais
     provável que emite exatamente `targets`, com blanks opcionais entre eles.
@@ -416,6 +425,10 @@ def ctc_viterbi(log_probs: np.ndarray, targets: list[int], blank: int = 0) -> li
     2.8). Estados = alvo intercalado com blanks (2L+1); a cada quadro um
     estado vem de si mesmo, do anterior, ou de dois antes quando pula um
     blank entre tokens diferentes.
+
+    `state_window` = (lo, hi), um par de quadros por estado (2L+1): o estado s
+    só pode ser ocupado em lo[s] <= t < hi[s] (ver align_anchored). Sem caminho
+    possível dentro das janelas, devolve [].
     """
     lp = np.asarray(log_probs, dtype=np.float32)
     T = lp.shape[0]
@@ -428,10 +441,13 @@ def ctc_viterbi(log_probs: np.ndarray, targets: list[int], blank: int = 0) -> li
     can_skip[3::2] = ext[3::2] != ext[1:-2:2]
 
     neg = np.float32(-1e30)
+    lo, hi = state_window if state_window is not None else (None, None)
     score = np.full(S, neg, dtype=np.float32)
     score[0] = lp[0, blank]
     if S > 1:
         score[1] = lp[0, ext[1]]
+    if lo is not None:
+        score = np.where((lo <= 0) & (0 < hi), score, neg)
     back = np.zeros((T, S), dtype=np.int8)  # 0 = fica, 1 = veio de s-1, 2 = de s-2
     for t in range(1, T):
         stay = score
@@ -440,8 +456,12 @@ def ctc_viterbi(log_probs: np.ndarray, targets: list[int], blank: int = 0) -> li
         best = np.maximum(stay, np.maximum(step, skip))
         back[t] = np.where(best == stay, 0, np.where(best == step, 1, 2))
         score = best + lp[t, ext]
+        if lo is not None:
+            score = np.where((lo <= t) & (t < hi), score, neg)
 
     s_ = int(S - 1 if S == 1 or score[S - 1] >= score[S - 2] else S - 2)
+    if score[s_] < neg / 2:  # nenhum caminho cabe nas janelas
+        return []
     path = np.empty(T, dtype=np.int64)
     for t in range(T - 1, -1, -1):
         path[t] = s_
@@ -457,10 +477,11 @@ def ctc_viterbi(log_probs: np.ndarray, targets: list[int], blank: int = 0) -> li
     return spans
 
 
-def forced_align_spans(emissions, targets: list[int], blank: int = 0) -> list[tuple[int, int, float]]:
+def forced_align_spans(emissions, targets: list[int], blank: int = 0,
+                       state_window=None) -> list[tuple[int, int, float]]:
     """Viterbi; um (ini, fim, score) por token alvo, em quadros."""
     em = emissions.numpy() if hasattr(emissions, "numpy") else emissions
-    return ctc_viterbi(em, targets, blank=blank)
+    return ctc_viterbi(em, targets, blank=blank, state_window=state_window)
 
 
 def _align_block(emissions, frame_s, t0, t1, word_tokens, line_ends, star_id, blank, sep_id=None):
@@ -561,6 +582,54 @@ def lrc_blocks(
         t_end = nxt_t
         blocks.append((i, nxt_i, t_start, t_end))
     return blocks
+
+
+def align_anchored(
+    emissions, frame_s: float, anchors: list[tuple[int, float, float]],
+    word_tokens: list[list[int]], line_ends: list[bool],
+    star_id: int | None, blank: int, sep_id: int | None = None,
+):
+    """
+    CTC global (UM Viterbi sobre a música toda, sem partição) com âncoras de
+    início de linha: cada âncora (índice da palavra, tempo s, tolerância s)
+    obriga a 1ª letra da palavra a começar em [tempo - tol, tempo + tol]. Fora
+    disso o Viterbi é livre, e a ordem da letra continua garantida por ele (a
+    linha k só começa depois da k-1). Item C3 do AGENTS.md: o .lrc da
+    comunidade erra o tempo, e a partição dura do lrc_blocks prende a linha no
+    tempo errado; aqui o erro do .lrc só custa algo se passar de `tol`. Também
+    serve à âncora manual (C6).
+
+    Âncora cuja janela termina antes do início da janela de uma âncora
+    anterior (tempos invertidos no .lrc) é descartada. Devolve (tempos por
+    palavra, tempos das letras por palavra), ou None se a letra não cabe nas
+    janelas - o chamador decide o plano B.
+    """
+    targets, ranges = build_targets(word_tokens, line_ends, star_id, sep_id)
+    T = emissions.shape[0]
+    repeats = sum(1 for a, b in zip(targets, targets[1:]) if a == b)
+    if not ranges or not targets or T < len(targets) + repeats:
+        return None
+    S = 2 * len(targets) + 1
+    lo = np.zeros(S, dtype=np.int64)
+    hi = np.full(S, T, dtype=np.int64)
+    floor_lo = 0
+    for i, t, tol in sorted(anchors):
+        j = next((k for k in range(max(i, 0), len(ranges)) if ranges[k][0] < ranges[k][1]), None)
+        if j is None:
+            continue
+        first = int(np.ceil(max(0.0, t - tol) / frame_s))   # 1º quadro em que a linha pode entrar
+        last = int((t + tol) / frame_s)                      # último
+        if last <= floor_lo or first >= T:
+            continue
+        s0 = 2 * ranges[j][0] + 1  # estado da 1ª letra da palavra
+        lo[s0:] = np.maximum(lo[s0:], first)
+        hi[:s0] = np.minimum(hi[:s0], last)  # antes dela, tudo sai até `last`
+        floor_lo = max(floor_lo, first)
+    em = emissions.numpy() if hasattr(emissions, "numpy") else emissions
+    spans = ctc_viterbi(em, targets, blank=blank, state_window=(lo, hi))
+    if len(spans) != len(targets):
+        return None
+    return spans_to_word_times(spans, ranges, frame_s), word_token_times(spans, ranges, frame_s)
 
 
 def flag_low_confidence_lines(timings: list, threshold: float = LOW_LINE_SCORE) -> int:
@@ -792,6 +861,20 @@ def verified_lrc_blocks(
     drift_threshold: float = 2.0,
     force: bool = False,
 ) -> list[tuple[int, int, float, float]] | None:
+    """lrc_blocks sobre os inícios de verified_lrc_starts (docstring lá)."""
+    starts = verified_lrc_starts(times, lyric_lines, lrc_lines, audio_dur,
+                                 drift_threshold=drift_threshold, force=force)
+    return None if starts is None else lrc_blocks(n_words, starts, audio_dur, pad=pad)
+
+
+def verified_lrc_starts(
+    times: list[tuple[float, float, float] | None],
+    lyric_lines: list[tuple[str, int]],
+    lrc_lines: list[tuple[float, str]],
+    audio_dur: float,
+    drift_threshold: float = 2.0,
+    force: bool = False,
+) -> list[tuple[int, float]] | None:
     """
     Para um .lrc NÃO aprovado manualmente (ex.: vindo do LRCLIB): confirma se
     os tempos do .lrc batem com o alinhamento CTC global (a menos de um
@@ -799,13 +882,13 @@ def verified_lrc_blocks(
     linhas). Se confirmar E alguma linha tiver derivado mais que
     `drift_threshold` s (ex.: ponte precedida de pausa instrumental em que o
     Viterbi global puxou o verso 15 s pra trás, caso real "Jimmy Eat World -
-    A Praise Chorus"), devolve os blocos do .lrc (lrc_blocks: partição
-    estrita, cada linha entre o seu tempo e o da próxima) para restringir as
-    linhas desgarradas à janela certa. `pad` (1,5 s) só recua o início do
-    PRIMEIRO bloco, quando ele começa na palavra 0 - não há folga entre versos.
+    A Praise Chorus"), devolve os inícios de linha (índice da palavra, tempo
+    já corrigido pelo deslocamento) para restringir as linhas desgarradas à
+    janela certa - em blocos (verified_lrc_blocks/lrc_blocks: partição
+    estrita) ou em âncoras com folga (align_anchored, LRC_MODE "soft").
 
     Se for detectado colapso de linhas (detect_line_collapse) ou force=True,
-    os blocos são adotados para impedir que versos continuem comprimidos.
+    os inícios são adotados para impedir que versos continuem comprimidos.
     """
     from . import align as A
 
@@ -816,8 +899,7 @@ def verified_lrc_blocks(
         return None
 
     if force:
-        starts = [(lyric_lines[li][1], max(0.0, t)) for li, t in matched.items()]
-        return lrc_blocks(n_words, starts, audio_dur, pad=pad)
+        return [(lyric_lines[li][1], max(0.0, t)) for li, t in matched.items()]
 
     diffs: list[float] = []
     pairs: list[tuple[int, float, float]] = []
@@ -866,8 +948,7 @@ def verified_lrc_blocks(
     if not has_drift:
         return None
 
-    starts = [(lyric_lines[li][1], max(0.0, t + offset)) for li, t in matched.items()]
-    return lrc_blocks(n_words, starts, audio_dur, pad=pad)
+    return [(lyric_lines[li][1], max(0.0, t + offset)) for li, t in matched.items()]
 
 
 def align_lyrics_ctc_to_audio(
@@ -877,6 +958,7 @@ def align_lyrics_ctc_to_audio(
     device: str = "cuda",
     synced_lyrics_path: Path | None = None,
     strict_lrc: bool = False,
+    lrc_mode: str | None = None,
 ):
     """
     Ponto de entrada do app (main.py, Etapa 4): list[WordTiming] alinhada por
@@ -889,10 +971,12 @@ def align_lyrics_ctc_to_audio(
     alinhamento global e vira blocos se houver linha desgarrada (> 2 s de
     desvio) ou se for detectado colapso de versos (comum em Rock/Metal).
 
-    Nos dois casos os blocos são partição estrita (ver lrc_blocks): cada linha
-    vai do seu tempo no .lrc até o da próxima, sem folga entre versos. O `pad`
-    (0,3 s aprovado, 0,5 s strict_lrc, 1,5 s não aprovado) só recua o início
-    do primeiro bloco, quando ele começa na palavra 0.
+    `lrc_mode` (None = LRC_MODE): "hard" = blocos em partição estrita (ver
+    lrc_blocks): cada linha vai do seu tempo no .lrc até o da próxima, sem
+    folga entre versos; o `pad` (0,3 s aprovado, 0,5 s strict_lrc, 1,5 s não
+    aprovado) só recua o início do primeiro bloco, quando ele começa na
+    palavra 0. "soft" = um Viterbi global com cada início de linha numa janela
+    de ±LRC_ANCHOR_TOL_S (align_anchored); se não couber, cai no "hard".
     """
     import whisperx
 
@@ -910,7 +994,8 @@ def align_lyrics_ctc_to_audio(
     star_id = dictionary["*"]
     audio_dur = len(audio) / SAMPLE_RATE
 
-    blocks = [(0, len(words), 0.0, audio_dur)]
+    mode = lrc_mode or LRC_MODE
+    starts = None
     lrc_text = None
     approved_lrc = False
     if synced_lyrics_path is not None and Path(synced_lyrics_path).exists():
@@ -920,26 +1005,33 @@ def align_lyrics_ctc_to_audio(
             lyric_lines = A._lyric_lines_with_start_index(lyrics_path, language)
             matched = A.match_lrc_to_lines([t for t, _ in lyric_lines], A.parse_lrc(lrc_text))
             starts = [(lyric_lines[li][1], t) for li, t in matched.items()]
-            blocks = lrc_blocks(len(words), starts, audio_dur, pad=0.5 if strict_lrc else 0.3)
             print(_t("align.ctc_lrc_blocks", n=len(starts)))
 
     em, frame_s = compute_emissions(model, audio, device)
     em[:, star_id] = STAR_LOGP
-    times, token_times = align_blocks(em, frame_s, blocks, word_tokens, line_ends, star_id,
-                                      dictionary["-"], return_tokens=True,
-                                      sep_id=dictionary.get(SEP_KEY))
+    args = (word_tokens, line_ends, star_id, dictionary["-"])
+    sep_id = dictionary.get(SEP_KEY)
+
+    def lrc_align(starts, pad):
+        if mode == "soft":
+            res = align_anchored(em, frame_s, [(i, t, LRC_ANCHOR_TOL_S) for i, t in starts],
+                                 *args, sep_id=sep_id)
+            if res is not None:
+                return res
+        return align_blocks(em, frame_s, lrc_blocks(len(words), starts, audio_dur, pad=pad),
+                            *args, return_tokens=True, sep_id=sep_id)
+
+    if starts is not None:
+        times, token_times = lrc_align(starts, 0.5 if strict_lrc else 0.3)
+    else:
+        times, token_times = align_blocks(em, frame_s, [(0, len(words), 0.0, audio_dur)],
+                                          *args, return_tokens=True, sep_id=sep_id)
     if lrc_text and not approved_lrc and not all(t is None for t in times):
         lyric_lines = A._lyric_lines_with_start_index(lyrics_path, language)
-        rescued_blocks = verified_lrc_blocks(
-            times, lyric_lines, A.parse_lrc(lrc_text), len(words), audio_dur
-        )
-        if rescued_blocks is not None:
-            print(_t("align.ctc_lrc_blocks", n=len(rescued_blocks)))
-            rescued_times, rescued_token_times = align_blocks(
-                em, frame_s, rescued_blocks, word_tokens, line_ends, star_id,
-                dictionary["-"], return_tokens=True,
-                sep_id=dictionary.get(SEP_KEY),
-            )
+        rescued_starts = verified_lrc_starts(times, lyric_lines, A.parse_lrc(lrc_text), audio_dur)
+        if rescued_starts is not None:
+            print(_t("align.ctc_lrc_blocks", n=len(rescued_starts)))
+            rescued_times, rescued_token_times = lrc_align(rescued_starts, 1.5)
             if not all(t is None for t in rescued_times):
                 times, token_times = rescued_times, rescued_token_times
     if all(t is None for t in times):
