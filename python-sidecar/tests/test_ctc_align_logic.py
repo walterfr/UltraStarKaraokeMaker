@@ -250,6 +250,72 @@ def test_lrc_blocks_no_inter_block_overlaps():
         assert blocks[k][3] <= blocks[k + 1][2], f"Bloco {k} sobrepõe com bloco {k+1}!"
 
 
+# --- C3: âncoras de início de linha com folga (align_anchored) ---
+# Letra inventada: 3 linhas de uma palavra, "la" / "da" / "na" (tokens 1, 2, 3;
+# blank 0, coringa 4 grátis como em produção). Quadros de 0,1 s, 8 s de áudio:
+# a voz canta "la" em 1,0 s, "da" em 3,0 s e "na" em 5,0 s.
+_LINES = dict(word_tokens=[[1], [2], [3]], line_ends=[True, True, True], star_id=4, blank=0)
+
+
+def _three_lines():
+    lp = _peaky(80, 5, {10: 1, 11: 1, 30: 2, 31: 2, 50: 3, 51: 3})
+    lp[:, 4] = 0.0
+    return lp
+
+
+def _starts(times):
+    return [round(t[0], 2) for t in times]
+
+
+def test_align_anchored_without_anchors_is_the_global_alignment():
+    from pipeline.ctc_align import align_anchored, align_blocks
+    lp = _three_lines()
+    times, _ = align_anchored(lp, 0.1, [], **_LINES)
+    assert _starts(times) == [1.0, 3.0, 5.0]
+    assert times == align_blocks(lp, 0.1, [(0, 3, 0.0, 8.0)], **_LINES)
+
+
+def test_lrc_line_late_by_1_5s_hard_partition_is_trapped_soft_window_is_not():
+    """O .lrc diz que a 2ª linha começa em 4,5 s; a voz canta em 3,0 s. A
+    partição dura (lrc_blocks) prende "da" depois de 4,5 s; a janela de ±2 s
+    deixa o Viterbi achar a voz. É o motivo do C3."""
+    from pipeline.ctc_align import align_anchored, align_blocks, lrc_blocks
+    lp = _three_lines()
+    lrc = [(0, 1.0), (1, 4.5), (2, 5.0)]
+    hard = align_blocks(lp, 0.1, lrc_blocks(3, lrc, 8.0, pad=0.3), **_LINES)
+    assert hard[1][0] >= 4.5
+    soft, _ = align_anchored(lp, 0.1, [(i, t, 2.0) for i, t in lrc], **_LINES)
+    assert _starts(soft) == [1.0, 3.0, 5.0]
+
+
+def test_align_anchored_keeps_line_start_inside_its_window():
+    """Sem voz dentro da janela, a linha começa dentro dela mesmo assim (a
+    âncora vale mais que a acústica): "da" ancorada em 6,0 ± 0,5 s."""
+    from pipeline.ctc_align import align_anchored
+    lp = _three_lines()
+    times, _ = align_anchored(lp, 0.1, [(1, 6.0, 0.5)], **_LINES)
+    assert 5.5 <= times[1][0] <= 6.5
+    assert times[0][0] <= times[1][0] <= times[2][0]
+
+
+def test_align_anchored_monotonic_with_backwards_lrc_times():
+    """.lrc com tempos invertidos (linha 3 antes da 2 por mais que a folga):
+    a âncora contraditória sai e a ordem da letra se mantém."""
+    from pipeline.ctc_align import align_anchored
+    lp = _three_lines()
+    times, _ = align_anchored(lp, 0.1, [(0, 1.0, 0.5), (1, 6.0, 0.5), (2, 2.0, 0.5)], **_LINES)
+    starts = _starts(times)
+    assert starts == sorted(starts)
+    assert 5.5 <= starts[1] <= 6.5
+
+
+def test_align_anchored_returns_none_when_lyrics_do_not_fit_the_windows():
+    from pipeline.ctc_align import align_anchored
+    lp = _three_lines()
+    # "da" entra no último quadro e "na" não tem mais onde ficar
+    assert align_anchored(lp, 0.1, [(1, 7.9, 0.05)], **_LINES) is None
+
+
 def test_fill_missing_enforces_monotonicity():
     from pipeline.ctc_align import fill_missing
     # Inversão artificial vinda de blocos sobrepostos: word 1 antes do fim de word 0

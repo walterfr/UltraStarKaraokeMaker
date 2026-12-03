@@ -580,14 +580,18 @@ def _whisper_kwargs(device: str) -> dict:
 
 def _app_alignment(stem: Path, cache: Path, gwords: list[dict], language: str,
                    device: str, audio: str, lrc: str | None, lrc_jitter: float,
-                   verify: bool = False) -> dict:
+                   verify: bool = False, lrc_mode: str | None = None) -> dict:
     """Etapa 4 pela orquestração REAL do app (main._align_stage_ctc): CTC,
     resgate 4b, arbitragem com o Whisper (com os resgates 4b/4d/4c dele),
     re-flag das linhas e, com `lrc`, o caminho do .lrc não aprovado (LRCLIB).
     O harness antigo (aligner="ctc") reimplementa isso e não passa .lrc (C4).
+    `lrc_mode` troca ctc_align.LRC_MODE ("hard"/"soft", item C3) só nesta chamada.
     Os stems ficam fixos: o resgate 4b reusa o lead_vocals.wav do cache e a
     2ª separação do 4c é feita uma vez e guardada em cache/stems_retry."""
-    tag = "app" + (f"_lrc{lrc}" + (f"_j{lrc_jitter:g}" if lrc_jitter else "") if lrc else "")         + ("_verify" if verify else "")
+    tag = "app" + (f"_lrc{lrc}" + (f"_j{lrc_jitter:g}" if lrc_jitter else "") if lrc else "")
+    if lrc and lrc_mode:
+        tag += f"_{lrc_mode}"
+    tag += "_verify" if verify else ""
     aj = cache / f"align_{tag}.json"
     if aj.exists():
         with open(aj, encoding="utf-8") as f:
@@ -596,6 +600,7 @@ def _app_alignment(stem: Path, cache: Path, gwords: list[dict], language: str,
     import types
 
     import main as app
+    from pipeline import ctc_align
     from pipeline.align import SOURCE_CTC, SOURCE_CTC_LOW, alignment_stats
     from pipeline.ctc_align import low_confidence_frac
     from pipeline.separate import Stems
@@ -607,7 +612,7 @@ def _app_alignment(stem: Path, cache: Path, gwords: list[dict], language: str,
         synced = cache / f"gold{f'_j{lrc_jitter:g}' if lrc_jitter else ''}.lrc"
         synced.write_text(gold_lrc_text(gwords, lrc_jitter), encoding="utf-8")
 
-    real_lead, real_sep = app.isolate_lead_vocal, app.separate_vocals
+    real_lead, real_sep, real_mode = app.isolate_lead_vocal, app.separate_vocals, ctc_align.LRC_MODE
 
     def cached_lead(vocals_wav, out_dir, *a, **k):
         lead = cache / "lead_vocals.wav"
@@ -627,6 +632,7 @@ def _app_alignment(stem: Path, cache: Path, gwords: list[dict], language: str,
 
     log(f"  align (app: main._align_stage_ctc, lang={language}, lrc={lrc or '-'})...")
     app.isolate_lead_vocal, app.separate_vocals = cached_lead, cached_sep
+    ctc_align.LRC_MODE = lrc_mode or real_mode
     try:
         timings, _ = app._align_stage_ctc(
             Stems(vocals=stem, instrumental=cache / "no_vocals.wav"),
@@ -636,6 +642,7 @@ def _app_alignment(stem: Path, cache: Path, gwords: list[dict], language: str,
         )
     finally:
         app.isolate_lead_vocal, app.separate_vocals = real_lead, real_sep
+        ctc_align.LRC_MODE = real_mode
 
     ctc = any(w.source in (SOURCE_CTC, SOURCE_CTC_LOW) for w in timings)
     if ctc:
@@ -644,7 +651,8 @@ def _app_alignment(stem: Path, cache: Path, gwords: list[dict], language: str,
         frac = alignment_stats(timings)["by_source"]["interpolated"] / max(len(timings), 1)
     result = {"words": _timings_to_dicts(timings), "interp_frac": round(frac, 3),
               "rescue": {"tried": False, "won": False},  # o app decide sozinho; ver pipeline_debug
-              "aligner_used": "ctc" if ctc else "whisper", "lrc": lrc, "lrc_jitter": lrc_jitter}
+              "aligner_used": "ctc" if ctc else "whisper", "lrc": lrc, "lrc_jitter": lrc_jitter,
+              "lrc_mode": lrc_mode}
     with open(aj, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False)
     return result
@@ -787,7 +795,8 @@ def _cached_pitch(stem: Path, cache: Path):
 
 def _run_song(song: dict, run_dir: str, slug: str, device: str, aligner: str = "ctc",
               separator: str = "demucs", roformer_model: str | None = None,
-              lrc: str | None = None, lrc_jitter: float = 0.0, verify: bool = False) -> dict:
+              lrc: str | None = None, lrc_jitter: float = 0.0, verify: bool = False,
+              lrc_mode: str | None = None) -> dict:
     chart = usdx_parse.read_file(song["gold"])
     gwords = gold_words(chart)
     if len(gwords) < 30:
@@ -810,7 +819,7 @@ def _run_song(song: dict, run_dir: str, slug: str, device: str, aligner: str = "
     vocals, instrumental = _cached_stems(song["mp3"], cache, device, separator, roformer_model)
     if aligner == "app":
         align_res = _app_alignment(vocals, cache, gwords, language, device, song["mp3"], lrc, lrc_jitter,
-                                   verify)
+                                   verify, lrc_mode)
     else:
         align_res = _cached_alignment(vocals, cache, gwords, language, device, aligner=aligner)
     times, hz, voicing = _cached_pitch(vocals, cache)
@@ -844,7 +853,7 @@ def _run_song(song: dict, run_dir: str, slug: str, device: str, aligner: str = "
 def run_song(song: dict, run_dir: str, device: str, aligner: str = "ctc",
              separator: str = "demucs", roformer_model: str | None = None,
              lrc: str | None = None, lrc_jitter: float = 0.0, results: str = "results",
-             verify: bool = False) -> None:
+             verify: bool = False, lrc_mode: str | None = None) -> None:
     slug = slugify(song["name"])
     rj = os.path.join(run_dir, results, f"{slug}.json")
     ej = os.path.join(run_dir, results, f"{slug}.error.json")
@@ -855,7 +864,7 @@ def run_song(song: dict, run_dir: str, device: str, aligner: str = "ctc",
     try:
         res = _run_song(song, run_dir, slug, device, aligner=aligner,
                         separator=separator, roformer_model=roformer_model,
-                        lrc=lrc, lrc_jitter=lrc_jitter, verify=verify)
+                        lrc=lrc, lrc_jitter=lrc_jitter, verify=verify, lrc_mode=lrc_mode)
         with open(rj, "w", encoding="utf-8") as f:
             json.dump(res, f, ensure_ascii=False, indent=1, default=float)
     except UnmeasurableSong as e:
@@ -1116,6 +1125,9 @@ def main() -> int:
                     help="(só --aligner app) liga o modo verificação (C7): o Whisper roda em toda "
                          "música, o que também alimenta a fusão por linha (C1). Grava em "
                          "results-app-verify/ (cache align_app_verify.json), sem tocar no results-app/")
+    ap.add_argument("--lrc-mode", choices=("hard", "soft"), default=None,
+                    help="(só com --lrc) como o .lrc restringe o CTC (ctc_align.LRC_MODE, item C3): "
+                         "hard = partição dura, soft = âncoras com folga. Grava em results-...-<modo>/")
     ap.add_argument("--aggregate-only", action="store_true")
     # Separador da Etapa 2 (AGENTS.md, G2). Cada separador/modelo grava numa
     # pasta própria: os stems ficam em cache por música e não podem misturar.
@@ -1174,7 +1186,8 @@ def main() -> int:
     results = "results"
     if args.aligner == "app":
         results += "-app" + (f"-lrc{args.lrc}" + (f"-j{args.lrc_jitter:g}" if args.lrc_jitter else "")
-                             if args.lrc else "") + ("-verify" if args.verify_alignment else "")
+                             if args.lrc else "") + (f"-{args.lrc_mode}" if args.lrc and args.lrc_mode else "")
+        results += "-verify" if args.verify_alignment else ""
     for sub in (results, "cache"):
         os.makedirs(os.path.join(run_dir, sub), exist_ok=True)
 
@@ -1184,7 +1197,7 @@ def main() -> int:
             run_song(song, run_dir, args.device, aligner=args.aligner,
                      separator=args.separator, roformer_model=args.roformer_model,
                      lrc=args.lrc, lrc_jitter=args.lrc_jitter, results=results,
-                     verify=args.verify_alignment)
+                     verify=args.verify_alignment, lrc_mode=args.lrc_mode)
 
     aggregate(sample, run_dir, results)
     return 0
