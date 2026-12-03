@@ -302,6 +302,43 @@ def test_words_on_silence_detects_word_without_voice():
     assert words_on_silence(ts[:2], _silence_burst_silence(8000), sample_rate=8000) == [True, False]
 
 
+def test_unwritten_repeats_spots_lyric_pair_in_voice_without_words():
+    """C5: voz em 10-18 s sem palavra; as emissões soletram as linhas 0 e 1
+    ali (a repetição que a letra não escreve) - acusa o par 0. Sem as letras
+    nas emissões, ou com voz de menos, não acusa."""
+    import numpy as np
+    from pipeline.ctc_align import uncovered_voice, unwritten_repeats
+    sr, frame_s = 16000, 0.02
+    t = np.arange(20 * sr) / sr
+    audio = (0.5 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+    audio[(t >= 2) & (t < 10)] = 0
+    audio[t >= 18] = 0
+    ts = _wts([("blim", 0.5, 1.0, "ctc", False), ("zuca", 1.1, 1.5, "ctc", True)])
+
+    t0, t1, voiced = uncovered_voice(ts, audio)[0]
+    assert (t0, t1) == pytest.approx((10.0, 17.98), abs=0.03) and voiced == pytest.approx(8.0, abs=0.05)
+
+    lines = [[DICT[c] for c in "blimsuca"],[DICT[c] for c in "trovi"], [DICT[c] for c in "dorfa"]]
+    blank_only = np.full((1000, len(DICT)), np.log(1e-4), np.float32)
+    blank_only[:, DICT["-"]] = 0.0
+    blank_only[:, DICT["*"]] = 0.0  # STAR_LOGP de produção
+    em = blank_only.copy()
+    f = int(12 / frame_s)
+    for tok in lines[0] + lines[1]:  # 3 quadros por letra, a partir de 12 s
+        em[f:f + 3] = np.log(1e-4)
+        em[f:f + 3, tok] = np.log(0.9)
+        em[f:f + 3, DICT["*"]] = 0.0
+        f += 4
+
+    hits = unwritten_repeats(ts, audio, em, frame_s, lines, DICT["*"], DICT["-"])
+    assert [(i, round(a), round(b)) for a, b, i, _ in hits] == [(0, 10, 18)]
+    assert hits[0][3] > 0.8
+    assert unwritten_repeats(ts, audio, blank_only, frame_s, lines, DICT["*"], DICT["-"]) == []
+    short = audio.copy()
+    short[t >= 14] = 0  # só 4 s de voz sem palavra
+    assert unwritten_repeats(ts, short, em, frame_s, lines, DICT["*"], DICT["-"]) == []
+
+
 def test_line_start_disagreement_one_value_per_line():
     from pipeline.ctc_align import line_start_disagreement
     ts = _wts([("blim", 1.0, 1.2, "ctc", False), ("zuca", 1.3, 1.5, "ctc", True),

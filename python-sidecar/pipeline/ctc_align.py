@@ -596,6 +596,18 @@ SILENCE_HOP_S = 0.02
 LINE_DISAGREE_S = 1.0
 
 
+def _frame_db(audio: np.ndarray, sample_rate: int = SAMPLE_RATE) -> np.ndarray | None:
+    """dB por quadro de SILENCE_HOP_S, relativo ao percentil 95 da música.
+    None se o áudio é menor que um quadro."""
+    hop = int(sample_rate * SILENCE_HOP_S)
+    n = len(audio) // hop if hop else 0
+    if n == 0:
+        return None
+    frames = np.asarray(audio[:n * hop], dtype=np.float32).reshape(n, hop)
+    db = 10.0 * np.log10((frames ** 2).mean(axis=1) + 1e-12)
+    return db - np.percentile(db, 95)
+
+
 def words_on_silence(
     timings: list, audio: np.ndarray, sample_rate: int = SAMPLE_RATE,
     floor_db: float = SILENCE_FLOOR_DB,
@@ -605,18 +617,91 @@ def words_on_silence(
     ver SILENCE_FLOOR_DB. Palavra depois do fim do áudio conta como silêncio.
     Áudio vazio ou menor que um quadro: tudo False (não dá pra medir).
     """
-    hop = int(sample_rate * SILENCE_HOP_S)
-    n = len(audio) // hop if hop else 0
-    if n == 0:
+    db = _frame_db(audio, sample_rate)
+    if db is None:
         return [False] * len(timings)
-    frames = np.asarray(audio[:n * hop], dtype=np.float32).reshape(n, hop)
-    db = 10.0 * np.log10((frames ** 2).mean(axis=1) + 1e-12)
-    db -= np.percentile(db, 95)
     out = []
     for w in timings:
         a = max(0, int(w.start / SILENCE_HOP_S))
         seg = db[a:max(a + 1, int(w.end / SILENCE_HOP_S))]
         out.append(len(seg) == 0 or float(seg.max()) < floor_db)
+    return out
+
+
+# C5: repetição cantada que falta na letra (refrão escrito uma vez só,
+# "[Refrão x2]"). Trecho com voz sem palavra alinhada perto (uncovered_voice)
+# onde um par de linhas seguidas da letra encaixa bem no CTC = a música canta
+# de novo algo que a letra só escreve uma vez. Só avisa; não mexe no
+# alinhamento. MEDIDO (03/12/2026, eval/chorus_check.py, 55 músicas, CTC cru
+# sobre as emissões em cache, letra do gold com os blocos repetidos de 2+
+# linhas apagados): acusa 7% das letras completas (4/55), 53% das letras sem
+# o maior bloco repetido (27/51) e 65% das sem nenhuma repetição (33/51). O
+# estágio 1 do detect_missing_lyrics_gaps (vão >= 6 s com RMS) acusa 84% das
+# completas; o aviso "letra termina antes do áudio" (> 10 s), 36%.
+REPEAT_VOICE_FLOOR_DB = -20.0
+REPEAT_PAD_S = 0.3
+REPEAT_JOIN_S = 2.0
+REPEAT_MIN_VOICED_S = 6.0
+REPEAT_MIN_SCORE = 0.25
+REPEAT_MAX_STRETCHES = 2
+
+
+def uncovered_voice(
+    timings: list, audio: np.ndarray, sample_rate: int = SAMPLE_RATE,
+) -> list[tuple[float, float, float]]:
+    """
+    Trechos com voz (>= REPEAT_VOICE_FLOOR_DB, ver _frame_db) a mais de
+    REPEAT_PAD_S de qualquer palavra: (início, fim, segundos com voz), com
+    quadros a até REPEAT_JOIN_S um do outro no mesmo trecho. Maiores primeiro.
+    """
+    db = _frame_db(audio, sample_rate)
+    if db is None:
+        return []
+    free = db >= REPEAT_VOICE_FLOOR_DB
+    for w in timings:
+        free[max(0, int((w.start - REPEAT_PAD_S) / SILENCE_HOP_S)):
+             int((w.end + REPEAT_PAD_S) / SILENCE_HOP_S) + 1] = False
+    idx = np.flatnonzero(free)
+    if idx.size == 0:
+        return []
+    groups = np.split(idx, np.flatnonzero(np.diff(idx) * SILENCE_HOP_S > REPEAT_JOIN_S) + 1)
+    out = [(g[0] * SILENCE_HOP_S, g[-1] * SILENCE_HOP_S, g.size * SILENCE_HOP_S) for g in groups]
+    return sorted(out, key=lambda x: -x[2])
+
+
+def unwritten_repeats(
+    timings: list, audio: np.ndarray, emissions, frame_s: float,
+    line_tokens: list[list[int]], star_id: int, blank: int,
+) -> list[tuple[float, float, int, float]]:
+    """
+    (início, fim, i, score) de cada um dos REPEAT_MAX_STRETCHES maiores
+    trechos de uncovered_voice com REPEAT_MIN_VOICED_S+ de voz em que as
+    linhas i e i+1 da letra (tokens de cada linha) encaixam com score médio
+    por letra >= REPEAT_MIN_SCORE. `emissions` = as do alinhamento, com o
+    coringa já no custo de produção.
+    """
+    em = emissions.numpy() if hasattr(emissions, "numpy") else np.asarray(emissions)
+    pairs: dict[tuple, int] = {}
+    for i in range(len(line_tokens) - 1):
+        if line_tokens[i] and line_tokens[i + 1]:
+            pairs.setdefault((tuple(line_tokens[i]), tuple(line_tokens[i + 1])), i)
+    out = []
+    for t0, t1, voiced in uncovered_voice(timings, audio)[:REPEAT_MAX_STRETCHES]:
+        if voiced < REPEAT_MIN_VOICED_S:
+            break
+        f0, f1 = max(0, int((t0 - 0.5) / frame_s)), min(len(em), int((t1 + 0.5) / frame_s))
+        best, best_i = 0.0, -1
+        for (a, b), i in pairs.items():
+            tg = [star_id, *a, star_id, *b, star_id]
+            if 2 * len(tg) > f1 - f0:
+                continue
+            spans = ctc_viterbi(em[f0:f1], tg, blank)
+            if spans:
+                sc = float(np.mean([s[2] for s, k in zip(spans, tg) if k != star_id]))
+                if sc > best:
+                    best, best_i = sc, i
+        if best >= REPEAT_MIN_SCORE:
+            out.append((t0, t1, best_i, best))
     return out
 
 
@@ -947,6 +1032,23 @@ def align_lyrics_ctc_to_audio(
     timings = to_word_timings(words, line_ends, singers, fill_missing(times))
     attach_syllable_starts(timings, token_times, dictionary, language)
     flag_low_confidence_lines(timings)
+    try:  # C5: só avisa - falha aqui não pode derrubar o alinhamento
+        line_tokens, line_text, cur_t, cur_w = [], [], [], []
+        for w, tk, end in zip(words, word_tokens, line_ends):
+            cur_t += tk
+            cur_w.append(w)
+            if end:
+                line_tokens.append(cur_t)
+                line_text.append(" ".join(cur_w))
+                cur_t, cur_w = [], []
+        for t0, t1, i, _ in unwritten_repeats(timings, audio, em, frame_s, line_tokens,
+                                              star_id, dictionary["-"]):
+            print(_t("align.unwritten_repeat",
+                     start=f"{int(t0 // 60)}:{int(t0 % 60):02d}",
+                     end=f"{int(t1 // 60)}:{int(t1 % 60):02d}",
+                     text=f"{line_text[i]} / {line_text[i + 1]}"))
+    except Exception as e:  # noqa: BLE001
+        print(f"[unwritten_repeats] {e!r}")
     return timings
 
 
