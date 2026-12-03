@@ -508,3 +508,17 @@ if __name__ == "__main__":
             print(f"[FAIL] {t.__name__}: {e}")
     print(f"\n{len(tests) - failed}/{len(tests)} testes passaram")
     sys.exit(1 if failed else 0)
+
+
+def test_gold_lrc_round_trips_through_the_app_parser():
+    # C4: o .lrc feito do gold tem de ser lido pelo mesmo parser do app, com o
+    # início de cada linha = 1ª palavra dela; o jitter fica dentro de ±N s.
+    from pipeline.align import parse_lrc
+    gw = [{"text": "um", "start": 1.25, "end": 1.5, "line_index": 0},
+          {"text": "dois", "start": 1.6, "end": 2.0, "line_index": 0},
+          {"text": "tres", "start": 65.5, "end": 66.0, "line_index": 1}]
+    assert parse_lrc(library_replay.gold_lrc_text(gw)) == [(1.25, "um dois"), (65.5, "tres")]
+    jit = parse_lrc(library_replay.gold_lrc_text(gw, jitter_s=0.4))
+    assert [t for _, t in jit] == ["um dois", "tres"]
+    assert all(abs(a - b) <= 0.4 + 0.01 for (a, _), b in zip(jit, (1.25, 65.5)))
+    assert jit == parse_lrc(library_replay.gold_lrc_text(gw, jitter_s=0.4))  # semente fixa

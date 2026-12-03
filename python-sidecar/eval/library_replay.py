@@ -408,6 +408,26 @@ def gold_lyrics_text(gwords: list[dict]) -> str:
     return "\n".join(" ".join(by_line[li]) for li in sorted(by_line)) + "\n"
 
 
+def gold_lrc_text(gwords: list[dict], jitter_s: float = 0.0, seed: int = 0) -> str:
+    """Letra sincronizada (.lrc) feita do gold: o início de cada linha é o da
+    1ª palavra dela. `jitter_s` desloca cada linha por um valor uniforme em
+    [-jitter_s, +jitter_s] (semente fixa: o lote é reprodutível), para simular
+    um .lrc da comunidade (LRCLIB), que nunca é exato. Sem jitter é o melhor
+    caso possível do caminho com .lrc."""
+    rng = random.Random(seed)
+    first: dict[int, dict] = {}
+    for w in gwords:
+        first.setdefault(w["line_index"], w)
+    by_line: dict[int, list[str]] = defaultdict(list)
+    for w in gwords:
+        by_line[w["line_index"]].append(w["text"])
+    out = []
+    for li in sorted(first):
+        t = max(0.0, first[li]["start"] + (rng.uniform(-jitter_s, jitter_s) if jitter_s else 0.0))
+        out.append(f"[{int(t // 60):02d}:{t % 60:05.2f}]{' '.join(by_line[li])}")
+    return "\n".join(out) + "\n"
+
+
 # ---------- matching + metrics ----------
 
 def match_words(gold: list[dict], hyp: list[dict]) -> list[tuple[int, int]]:
@@ -558,6 +578,77 @@ def _whisper_kwargs(device: str) -> dict:
             "whisper_model_size": resolve_whisper_model("auto", whisper_device)}
 
 
+def _app_alignment(stem: Path, cache: Path, gwords: list[dict], language: str,
+                   device: str, audio: str, lrc: str | None, lrc_jitter: float) -> dict:
+    """Etapa 4 pela orquestração REAL do app (main._align_stage_ctc): CTC,
+    resgate 4b, arbitragem com o Whisper (com os resgates 4b/4d/4c dele),
+    re-flag das linhas e, com `lrc`, o caminho do .lrc não aprovado (LRCLIB).
+    O harness antigo (aligner="ctc") reimplementa isso e não passa .lrc (C4).
+    Os stems ficam fixos: o resgate 4b reusa o lead_vocals.wav do cache e a
+    2ª separação do 4c é feita uma vez e guardada em cache/stems_retry."""
+    tag = "app" + (f"_lrc{lrc}" + (f"_j{lrc_jitter:g}" if lrc_jitter else "") if lrc else "")
+    aj = cache / f"align_{tag}.json"
+    if aj.exists():
+        with open(aj, encoding="utf-8") as f:
+            return json.load(f)
+
+    import types
+
+    import main as app
+    from pipeline.align import SOURCE_CTC, SOURCE_CTC_LOW, alignment_stats
+    from pipeline.ctc_align import low_confidence_frac
+    from pipeline.separate import Stems
+
+    lyrics_path = cache / "lyrics.txt"
+    lyrics_path.write_text(gold_lyrics_text(gwords), encoding="utf-8")
+    synced = None
+    if lrc == "gold":
+        synced = cache / f"gold{f'_j{lrc_jitter:g}' if lrc_jitter else ''}.lrc"
+        synced.write_text(gold_lrc_text(gwords, lrc_jitter), encoding="utf-8")
+
+    real_lead, real_sep = app.isolate_lead_vocal, app.separate_vocals
+
+    def cached_lead(vocals_wav, out_dir, *a, **k):
+        lead = cache / "lead_vocals.wav"
+        if Path(vocals_wav) == stem and lead.exists():
+            return lead
+        return real_lead(vocals_wav, out_dir, *a, **k)
+
+    def cached_sep(audio_wav, out_dir, *a, **k):
+        d = cache / "stems_retry"
+        v, i = d / "vocals.wav", d / "no_vocals.wav"
+        if not (v.exists() and i.exists()):
+            st = real_sep(audio_wav, out_dir, *a, **k)
+            d.mkdir(exist_ok=True)
+            shutil.copy(st.vocals, v)
+            shutil.copy(st.instrumental, i)
+        return Stems(vocals=v, instrumental=i)
+
+    log(f"  align (app: main._align_stage_ctc, lang={language}, lrc={lrc or '-'})...")
+    app.isolate_lead_vocal, app.separate_vocals = cached_lead, cached_sep
+    try:
+        timings, _ = app._align_stage_ctc(
+            Stems(vocals=stem, instrumental=cache / "no_vocals.wav"),
+            types.SimpleNamespace(audio_wav=Path(audio)), cache / "app_work",
+            str(lyrics_path), language, device, duet=False, whisper_model="auto",
+            synced_lyrics_path=str(synced) if synced else None,
+        )
+    finally:
+        app.isolate_lead_vocal, app.separate_vocals = real_lead, real_sep
+
+    ctc = any(w.source in (SOURCE_CTC, SOURCE_CTC_LOW) for w in timings)
+    if ctc:
+        frac = low_confidence_frac(timings)
+    else:
+        frac = alignment_stats(timings)["by_source"]["interpolated"] / max(len(timings), 1)
+    result = {"words": _timings_to_dicts(timings), "interp_frac": round(frac, 3),
+              "rescue": {"tried": False, "won": False},  # o app decide sozinho; ver pipeline_debug
+              "aligner_used": "ctc" if ctc else "whisper", "lrc": lrc, "lrc_jitter": lrc_jitter}
+    with open(aj, "w", encoding="utf-8") as f:
+        json.dump(result, f, ensure_ascii=False)
+    return result
+
+
 def _cached_alignment(stem: Path, cache: Path, gwords: list[dict],
                       language: str, device: str, aligner: str = "ctc") -> dict:
     """align.align_lyrics_to_audio on the cached stem, mirroring main.py's
@@ -694,7 +785,8 @@ def _cached_pitch(stem: Path, cache: Path):
 
 
 def _run_song(song: dict, run_dir: str, slug: str, device: str, aligner: str = "ctc",
-              separator: str = "demucs", roformer_model: str | None = None) -> dict:
+              separator: str = "demucs", roformer_model: str | None = None,
+              lrc: str | None = None, lrc_jitter: float = 0.0) -> dict:
     chart = usdx_parse.read_file(song["gold"])
     gwords = gold_words(chart)
     if len(gwords) < 30:
@@ -715,7 +807,10 @@ def _run_song(song: dict, run_dir: str, slug: str, device: str, aligner: str = "
     cache.mkdir(parents=True, exist_ok=True)
 
     vocals, instrumental = _cached_stems(song["mp3"], cache, device, separator, roformer_model)
-    align_res = _cached_alignment(vocals, cache, gwords, language, device, aligner=aligner)
+    if aligner == "app":
+        align_res = _app_alignment(vocals, cache, gwords, language, device, song["mp3"], lrc, lrc_jitter)
+    else:
+        align_res = _cached_alignment(vocals, cache, gwords, language, device, aligner=aligner)
     times, hz, voicing = _cached_pitch(vocals, cache)
 
     try:
@@ -745,17 +840,19 @@ def _run_song(song: dict, run_dir: str, slug: str, device: str, aligner: str = "
 
 
 def run_song(song: dict, run_dir: str, device: str, aligner: str = "ctc",
-             separator: str = "demucs", roformer_model: str | None = None) -> None:
+             separator: str = "demucs", roformer_model: str | None = None,
+             lrc: str | None = None, lrc_jitter: float = 0.0, results: str = "results") -> None:
     slug = slugify(song["name"])
-    rj = os.path.join(run_dir, "results", f"{slug}.json")
-    ej = os.path.join(run_dir, "results", f"{slug}.error.json")
+    rj = os.path.join(run_dir, results, f"{slug}.json")
+    ej = os.path.join(run_dir, results, f"{slug}.error.json")
     if os.path.exists(rj) or os.path.exists(ej):
         log(f"[skip] {song['name']} (already done)")
         return
     log(f"[run ] {song['name']}")
     try:
         res = _run_song(song, run_dir, slug, device, aligner=aligner,
-                        separator=separator, roformer_model=roformer_model)
+                        separator=separator, roformer_model=roformer_model,
+                        lrc=lrc, lrc_jitter=lrc_jitter)
         with open(rj, "w", encoding="utf-8") as f:
             json.dump(res, f, ensure_ascii=False, indent=1, default=float)
     except UnmeasurableSong as e:
@@ -915,14 +1012,14 @@ def _flat(r: dict) -> dict:
     }
 
 
-def aggregate(sample: list[dict], run_dir: str) -> None:
+def aggregate(sample: list[dict], run_dir: str, results: str = "results") -> None:
     rows = []
     for s in sample:
         slug = slugify(s["name"])
         row = {"song": s["name"], "lang_group": s.get("lang_group"),
                "wpm": s.get("wpm")}
-        rj = os.path.join(run_dir, "results", f"{slug}.json")
-        ej = os.path.join(run_dir, "results", f"{slug}.error.json")
+        rj = os.path.join(run_dir, results, f"{slug}.json")
+        ej = os.path.join(run_dir, results, f"{slug}.error.json")
         if os.path.exists(rj):
             with open(rj, encoding="utf-8") as f:
                 row.update(_flat(json.load(f)))
@@ -935,7 +1032,7 @@ def aggregate(sample: list[dict], run_dir: str) -> None:
             row["error"] = "not run"
         rows.append(row)
 
-    csv_path = os.path.join(run_dir, "results.csv")
+    csv_path = os.path.join(run_dir, f"{results}.csv")
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=FLAT_FIELDS)
         w.writeheader()
@@ -1002,8 +1099,16 @@ def main() -> int:
                     help="path to a curated seed-set JSON (eval/seed_set.json); "
                          "overrides --n/--seed sampling")
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--aligner", choices=("ctc", "whisper"), default="ctc",
-                    help="alinhador da Etapa 4 (padrão: ctc, igual ao main.py)")
+    ap.add_argument("--aligner", choices=("ctc", "whisper", "app"), default="ctc",
+                    help="alinhador da Etapa 4. ctc/whisper: reimplementação antiga do harness; "
+                         "app: a orquestração real do main.py (_align_stage_ctc), com 4b/4c/4d, "
+                         "arbitragem e re-flag. Os resultados de 'app' vão para results-app/ "
+                         "na MESMA pasta do lote, então os stems são os mesmos da base")
+    ap.add_argument("--lrc", choices=("gold",), default=None,
+                    help="(só --aligner app) passa um .lrc ao alinhamento, como o do LRCLIB: "
+                         "'gold' = início de cada linha tirado do chart gold")
+    ap.add_argument("--lrc-jitter", type=float, default=0.0,
+                    help="desloca cada linha do .lrc gold em até ±N s (semente fixa)")
     ap.add_argument("--aggregate-only", action="store_true")
     # Separador da Etapa 2 (AGENTS.md, G2). Cada separador/modelo grava numa
     # pasta própria: os stems ficam em cache por música e não podem misturar.
@@ -1057,16 +1162,23 @@ def main() -> int:
         for lg in REPORT_LANGS)
     log(f"sample: {len(sample)} songs ({counts})")
 
-    for sub in ("results", "cache"):
+    if args.lrc and args.aligner != "app":
+        ap.error("--lrc só vale com --aligner app")
+    results = "results"
+    if args.aligner == "app":
+        results += "-app" + (f"-lrc{args.lrc}" + (f"-j{args.lrc_jitter:g}" if args.lrc_jitter else "")
+                             if args.lrc else "")
+    for sub in (results, "cache"):
         os.makedirs(os.path.join(run_dir, sub), exist_ok=True)
 
     if not args.aggregate_only:
         for i, song in enumerate(sample, 1):
             log(f"[{i}/{len(sample)}]")
             run_song(song, run_dir, args.device, aligner=args.aligner,
-                     separator=args.separator, roformer_model=args.roformer_model)
+                     separator=args.separator, roformer_model=args.roformer_model,
+                     lrc=args.lrc, lrc_jitter=args.lrc_jitter, results=results)
 
-    aggregate(sample, run_dir)
+    aggregate(sample, run_dir, results)
     return 0
 
 
