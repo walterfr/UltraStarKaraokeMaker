@@ -674,6 +674,58 @@ def reflag_lines(
     return changed
 
 
+def fuse_lines(
+    timings: list, other_timings: list, silent: list[bool],
+    disagreement: list[float | None], disagree_s: float = LINE_DISAGREE_S,
+) -> int:
+    """
+    C1, fusão por linha. O erro do CTC vem em rajada (deslocamento de seção):
+    uma sequência de linhas que começam a mais de `disagree_s` do outro
+    alinhador (Whisper) e em que ALGUMA tem palavra do CTC em silêncio troca,
+    inteira, para os tempos/score/source das palavras do outro - só se a
+    rajada dele couber entre o fim da linha anterior e o início da seguinte e
+    vier em ordem (monotonicidade). Discordar sem silêncio não basta: aí o
+    CTC é quem acerta na maioria (medido em 03/12, ver AGENTS.md C1).
+    `silent`/`disagreement` são os de words_on_silence/line_start_disagreement
+    sobre `timings`. Muda `timings` no lugar; devolve quantas LINHAS trocou.
+    """
+    from .align import SOURCE_INTERPOLATED
+
+    if not timings or len(timings) != len(other_timings):
+        return 0
+    bounds, start = [], 0
+    for k, w in enumerate(timings):
+        if w.is_line_end or k == len(timings) - 1:
+            bounds.append((start, k + 1))
+            start = k + 1
+    swapped = li = 0
+    while li < len(bounds):
+        lj = li
+        while lj < len(bounds) and (disagreement[lj] or 0.0) > disagree_s:
+            lj += 1
+        if lj == li:
+            li += 1
+            continue
+        a, b, n = bounds[li][0], bounds[lj - 1][1], lj - li  # rajada = linhas li..lj-1
+        li = lj
+        if not any(silent[a:b]):
+            continue
+        starts = [float(_w_get(w, "start")) for w in other_timings[a:b]]
+        ends = [float(_w_get(w, "end")) for w in other_timings[a:b]]
+        lo = timings[a - 1].end if a else 0.0
+        hi = timings[b].start if b < len(timings) else float("inf")
+        if starts[0] < lo or max(ends) > hi or starts != sorted(starts):
+            continue
+        for w, o, s, e in zip(timings[a:b], other_timings[a:b], starts, ends):
+            w.start, w.end = s, e
+            w.score = float(_w_get(o, "score", 0.0) or 0.0)
+            w.source = _w_get(o, "source")
+            w.anchored = w.source != SOURCE_INTERPOLATED
+            w.syllable_starts = None  # as sílabas medidas eram do CTC
+        swapped += n
+    return swapped
+
+
 def _w_get(w, key: str, default=None):
     return w.get(key, default) if isinstance(w, dict) else getattr(w, key, default)
 

@@ -715,17 +715,24 @@ def _reflag_ctc_lines(word_timings, vocals_wav, whisper_timings=None) -> None:
     Roda DEPOIS do resgate 4b e da arbitragem: essas decisões continuam usando
     o sinal de score, que foi o que se mediu para elas. É só sinal de revisão -
     nunca derruba a geração.
+    Com o Whisper, ANTES do re-flag, a fusão por linha (C1, ctc_align.
+    fuse_lines): rajada de linhas discordantes com palavra do CTC em silêncio
+    passa para os tempos do Whisper (as palavras levam o source dele, então o
+    re-flag não as toca). Só onde o Whisper já rodou (arbitragem ou modo
+    verificação, C7) - números e custo em AGENTS.md, item C1.
     """
-    from pipeline.ctc_align import line_start_disagreement, reflag_lines, words_on_silence
+    from pipeline.ctc_align import fuse_lines, line_start_disagreement, reflag_lines, words_on_silence
 
     try:
         import whisperx
 
         silent = words_on_silence(word_timings, whisperx.load_audio(str(vocals_wav)))
         disagreement = line_start_disagreement(word_timings, whisper_timings) if whisper_timings else None
+        fused = fuse_lines(word_timings, whisper_timings, silent, disagreement) if disagreement else 0
         changed = reflag_lines(word_timings, silent, disagreement)
         debug_log(f"ETAPA 4 - linhas suspeitas refeitas: {changed} palavras mudaram "
-                  f"({sum(silent)} em silêncio, Whisper={'sim' if whisper_timings else 'não'})")
+                  f"({sum(silent)} em silêncio, Whisper={'sim' if whisper_timings else 'não'}, "
+                  f"{fused} linhas com o tempo do Whisper)")
     except Exception as e:  # noqa: BLE001 - sinal de revisão, não-fatal
         debug_log(f"ETAPA 4 - refazer linhas suspeitas falhou (não-fatal): {e!r}")
 

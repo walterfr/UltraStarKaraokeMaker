@@ -517,3 +517,94 @@ def test_line_start_disagreement_ignora_palavra_interpolada_do_outro():
     ts = _wts([("blim", 1.0, 1.2, "ctc", True), ("trovi", 5.0, 5.2, "ctc", True)])
     other = [{"start": 9.0, "source": "interpolated"}, {"start": 7.5, "source": "anchor"}]
     assert line_start_disagreement(ts, other) == [None, pytest.approx(2.5)]
+
+
+# ---- C1: fusão por linha (ctc_align.fuse_lines) - palavras inventadas ----
+
+def _fuse_case():
+    """4 linhas de 2 palavras. CTC deslocado nas linhas 1 e 2 (rajada); o
+    Whisper tem a rajada no lugar certo."""
+    ctc = _wts([("blim", 1.0, 1.4, "ctc", False), ("zuca", 1.5, 1.9, "ctc", True),      # linha 0
+                ("trovi", 9.0, 9.4, "ctc", False), ("plem", 9.5, 9.9, "ctc", True),    # linha 1 (atrasada)
+                ("dorfa", 10.0, 10.4, "ctc", False), ("quix", 10.5, 10.9, "ctc_low", True),  # linha 2 (atrasada)
+                ("narbo", 12.0, 12.4, "ctc", False), ("lume", 12.5, 12.9, "ctc", True)])  # linha 3
+    whi = [dict(start=s, end=e, score=0.7, source=src) for s, e, src in
+           [(1.0, 1.4, "anchor"), (1.5, 1.9, "anchor"),
+            (3.0, 3.4, "anchor"), (3.5, 3.9, "fuzzy"),
+            (5.0, 5.4, "realign"), (5.5, 5.9, "interpolated"),
+            (12.0, 12.4, "anchor"), (12.5, 12.9, "anchor")]]
+    for w in ctc:
+        w.syllable_starts = [w.start]
+    return ctc, whi
+
+
+def test_fuse_lines_troca_a_rajada_inteira_quando_uma_linha_tem_silencio():
+    from pipeline.ctc_align import fuse_lines, line_start_disagreement
+    ctc, whi = _fuse_case()
+    dis = line_start_disagreement(ctc, whi)
+    assert dis == pytest.approx([0.0, 6.0, 5.0, 0.0])
+    silent = [False] * 8
+    silent[3] = True  # só a linha 1 tem palavra muda; a linha 2 vem junto por ser da mesma rajada
+    assert fuse_lines(ctc, whi, silent, dis) == 2
+    assert [(w.start, w.end) for w in ctc[2:6]] == [(3.0, 3.4), (3.5, 3.9), (5.0, 5.4), (5.5, 5.9)]
+    assert [w.source for w in ctc] == ["ctc", "ctc", "anchor", "fuzzy", "realign", "interpolated", "ctc", "ctc"]
+    assert [w.anchored for w in ctc[2:6]] == [True, True, True, False]
+    assert all(w.score == 0.7 for w in ctc[2:6])
+    assert [w.syllable_starts for w in ctc[2:6]] == [None] * 4  # sílabas eram do CTC
+    assert ctc[0].syllable_starts == [1.0] and ctc[6].start == 12.0  # fora da rajada, intacto
+    # saída monotônica
+    starts = [w.start for w in ctc]
+    assert starts == sorted(starts)
+
+
+def test_fuse_lines_nao_troca_sem_silencio_nem_sem_discordancia():
+    from pipeline.ctc_align import fuse_lines, line_start_disagreement
+    # discorda mas o CTC não está em silêncio: o CTC é quem acerta na maioria
+    ctc, whi = _fuse_case()
+    assert fuse_lines(ctc, whi, [False] * 8, line_start_disagreement(ctc, whi)) == 0
+    assert ctc[2].start == 9.0 and ctc[2].source == "ctc"
+    # silêncio numa linha em que os dois concordam: nada a trocar
+    ctc, whi = _fuse_case()
+    silent = [True, False, False, False, False, False, False, False]
+    assert fuse_lines(ctc, whi, silent, line_start_disagreement(ctc, whi)) == 0
+    # sem Whisper medido no início da linha (interpolado = None) ou listas de tamanhos diferentes
+    ctc, whi = _fuse_case()
+    assert fuse_lines(ctc, whi, [True] * 8, [None, None, None, None]) == 0
+    assert fuse_lines(ctc, whi[:-1], [True] * 8, [0.0, 6.0, 5.0, 0.0]) == 0
+
+
+def test_fuse_lines_respeita_monotonicidade_com_as_vizinhas():
+    from pipeline.ctc_align import fuse_lines, line_start_disagreement
+    silent = [False, False, True, False, False, False, False, False]
+    # rajada do Whisper começa antes do fim da linha anterior do CTC
+    ctc, whi = _fuse_case()
+    whi[2]["start"] = 1.8
+    assert fuse_lines(ctc, whi, silent, line_start_disagreement(ctc, whi)) == 0
+    # termina depois do início da linha seguinte do CTC
+    ctc, whi = _fuse_case()
+    whi[5]["end"] = 12.5
+    assert fuse_lines(ctc, whi, silent, line_start_disagreement(ctc, whi)) == 0
+    # fora de ordem por dentro
+    ctc, whi = _fuse_case()
+    whi[3]["start"] = 2.9
+    assert fuse_lines(ctc, whi, silent, line_start_disagreement(ctc, whi)) == 0
+    assert [w.start for w in ctc] == [1.0, 1.5, 9.0, 9.5, 10.0, 10.5, 12.0, 12.5]
+
+
+def test_reflag_ctc_lines_funde_antes_de_remarcar(monkeypatch):
+    # ligação no main: a rajada trocada leva o source do Whisper e o re-flag
+    # (que só mexe em ctc/ctc_low) não a pinta de volta
+    import types
+    import numpy as np
+    import main
+    sr = 16000
+    audio = np.zeros(14 * sr, np.float32)
+    t = np.arange(sr // 2) / sr
+    tone = (0.5 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+    for s in (1.0, 1.5, 3.0, 3.5, 5.0, 5.5, 12.0, 12.5):  # voz onde o Whisper pôs as palavras
+        audio[int(s * sr):int(s * sr) + len(tone)] = tone
+    monkeypatch.setitem(sys.modules, "whisperx", types.SimpleNamespace(load_audio=lambda p: audio))
+    ctc, whi = _fuse_case()
+    main._reflag_ctc_lines(ctc, "vocals.wav", whi)
+    assert [w.start for w in ctc[2:6]] == [3.0, 3.5, 5.0, 5.5]
+    assert [w.source for w in ctc] == ["ctc", "ctc", "anchor", "fuzzy", "realign", "interpolated", "ctc", "ctc"]
