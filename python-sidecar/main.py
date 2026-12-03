@@ -1612,9 +1612,9 @@ if __name__ == "__main__":
     )
     parser.add_argument("--strict-lrc", action="store_true",
                         help="Força limites estritos de linha pelo .lrc (trava o alinhamento de versos; anti-colapso Rock/Metal)")
-    parser.add_argument("--verify-alignment", action="store_true",
+    parser.add_argument("--verify-alignment", action=argparse.BooleanOptionalAction, default=True,
                         help="Modo verificação: roda também o Whisper quando o CTC é mantido, só para "
-                             "melhorar a marca de linhas suspeitas da revisão (não muda tempos; ~20 s a mais com GPU)")
+                             "melhorar a marca de linhas suspeitas da revisão (não muda tempos; ~20 s a mais com GPU). Ligado por padrão; --no-verify-alignment desliga")
     parser.add_argument("--audio-format", default="ogg", choices=["ogg", "mp3"],
                         help="Formato de saída de todos os áudios do pacote")
     parser.add_argument("--max-video-resolution", type=int, default=0,

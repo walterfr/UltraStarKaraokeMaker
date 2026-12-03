@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Verification mode on by default (C7):** Whisper now checks where each line starts in every song, which improves the suspicious-line mark in the Review (finds about 80% of the wrong lines, versus 66%). Costs about 20 s more per song with a GPU (much more without one); turn it off with the "Verification mode" checkbox or `--no-verify-alignment` in the CLI.
+
 ### Added
 
 - **Manual anchor in the Review (C6):** select a note, play the song up to where that line really starts and press "Anchor start here" (shortcut `H`); the line shows the anchor (⚓) in the verse list. With 1, 2 or 3 anchors around a misplaced section, "Realign with anchors" redoes the CTC alignment only there, each anchor as a block boundary (the same machinery as an approved `.lrc`), and rebuilds that section's notes (syllables, melisma, pitch) as the generation does. Lines before the 1st anchor and after the last anchor's line do not change, nor do the edits already made to them (only the tail of a previous-line note running past the 1st anchor is shortened); an anchor before the start of a previous-line note, or on top of the next line, is refused with the reason. The 1st word of each anchored line turns green ("checked"). The vocals are not separated again: it uses the vocal stem in `_work`, the package's `[VOC]` or, without them, the package audio (less precise). The result is a normal edit: `Ctrl+Z` undoes it and it only reaches the disk when you save.

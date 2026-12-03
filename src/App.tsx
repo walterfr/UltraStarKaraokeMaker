@@ -261,7 +261,8 @@ interface PersistedSettings {
   ytCookiesBrowser: string;
   romanize: boolean;
   strictLrc?: boolean;
-  verifyAlignment?: boolean;
+  // C7 virou padrão em 03/12: chave nova para quem já tinha salvo o `false` antigo do padrão.
+  verifyAlignmentOn?: boolean;
   audioFormat: "ogg" | "mp3";
   maxVideoResolution: number;
 }
@@ -454,7 +455,7 @@ function App() {
   const [fetchingInfo, setFetchingInfo] = useState(false);
   const [romanize, setRomanize] = useState(saved.romanize ?? false);
   const [strictLrc, setStrictLrc] = useState(saved.strictLrc ?? false);
-  const [verifyAlignment, setVerifyAlignment] = useState(saved.verifyAlignment ?? false);
+  const [verifyAlignment, setVerifyAlignment] = useState(saved.verifyAlignmentOn ?? true);
   const [audioFormat, setAudioFormat] = useState<"ogg" | "mp3">(saved.audioFormat ?? "ogg");
   const [maxVideoResolution, setMaxVideoResolution] = useState(saved.maxVideoResolution ?? 1080);
   const [outDir, setOutDir] = useState(saved.outDir ?? "");
@@ -634,7 +635,7 @@ function App() {
 
   // ------------------------------------------------ persistência leve
   useEffect(() => {
-    const settings: PersistedSettings = { sourceMode, language, outDir, withVideo, bgVideo, cleanWork, cleanExtras, withStems, duet, backtrack, keepHarmonies, yargExport, mp4Export, midiExport, whisperModel, ytCookiesBrowser, romanize, strictLrc, verifyAlignment, audioFormat, maxVideoResolution };
+    const settings: PersistedSettings = { sourceMode, language, outDir, withVideo, bgVideo, cleanWork, cleanExtras, withStems, duet, backtrack, keepHarmonies, yargExport, mp4Export, midiExport, whisperModel, ytCookiesBrowser, romanize, strictLrc, verifyAlignmentOn: verifyAlignment, audioFormat, maxVideoResolution };
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   }, [sourceMode, language, outDir, withVideo, bgVideo, cleanWork, cleanExtras, withStems, duet, backtrack, keepHarmonies, yargExport, mp4Export, midiExport, whisperModel, ytCookiesBrowser, romanize, strictLrc, verifyAlignment, audioFormat, maxVideoResolution]);
 
