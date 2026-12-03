@@ -4,6 +4,13 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Não lançado]
+
+### Adicionado
+
+- **Âncora manual na Revisão (C6):** selecione uma nota, toque a música até o ponto em que aquela linha começa de verdade e aperte "Ancorar início aqui" (atalho `H`); a linha mostra a âncora (⚓) na lista de versos. Com 1, 2 ou 3 âncoras em volta de um trecho fora do lugar, "Realinhar com âncoras" refaz o alinhamento CTC só ali, cada âncora como fronteira de bloco (a mesma maquinaria do `.lrc` aprovado), e regera as notas do trecho (sílabas, melisma, pitch) como na geração. Linhas antes da 1ª âncora e depois da linha da última não mudam, nem as edições já feitas nelas (só a cauda de uma nota da linha anterior que passe da 1ª âncora é encurtada); âncora que cairia antes de uma nota da linha anterior começar, ou em cima da linha seguinte, é recusada com o motivo. A 1ª palavra de cada linha ancorada sai verde ("conferida"). Não separa a voz de novo: usa o stem vocal de `_work`, o `[VOC]` do pacote ou, sem eles, o áudio do pacote (menos preciso). O resultado é uma edição comum: `Ctrl+Z` desfaz e só vai pro disco ao salvar.
+  - Simulado nos caches do seed-set (55 músicas, emissões guardadas, CPU; `eval/anchor_sim.py`): ancorando a 1ª linha a mais de 1 s do gold e a próxima linha boa, nas 66 linhas entre as âncoras (39 músicas) o erro mediano de início cai de 1,07 s para 0,09 s; linhas a mais de 1 s do gold, 53% → 14%; 34 melhoram e 2 pioram mais de 0,3 s (as duas já erravam mais de 6 s).
+
 ## [2.11.0] - 2026-12-02
 
 Contribuição de @FLoggedful (PR #40). Obrigado!

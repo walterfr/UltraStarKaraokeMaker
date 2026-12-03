@@ -862,4 +862,36 @@ MESSAGES: dict[str, dict[str, str]] = {
         "pt": "[metadata] aviso: imagem de capa inválida/não processável ({err}).",
         "en": "[metadata] warning: invalid/unprocessable cover image ({err}).",
     },
+    "realign.no_anchors": {
+        "pt": "Nenhuma âncora marcada.",
+        "en": "No anchors set.",
+    },
+    "realign.out_of_order": {
+        "pt": "As âncoras das linhas {a} e {b} estão fora de ordem no tempo.",
+        "en": "The anchors of lines {a} and {b} are out of order in time.",
+    },
+    "realign.bad_line": {
+        "pt": "Âncora numa linha que não existe mais (a letra mudou depois de ancorar?).",
+        "en": "Anchor on a line that no longer exists (did the lyrics change after anchoring?).",
+    },
+    "realign.hits_prev": {
+        "pt": "A âncora da linha {line} cai antes da última nota da linha anterior começar: ancore também a linha anterior.",
+        "en": "The anchor of line {line} falls before the previous line's last note starts: anchor the previous line too.",
+    },
+    "realign.hits_next": {
+        "pt": "A âncora da linha {line} cai no início da linha seguinte ou depois: ancore também a linha seguinte.",
+        "en": "The anchor of line {line} falls at or after the start of the next line: anchor the next line too.",
+    },
+    "realign.no_words": {
+        "pt": "As linhas ancoradas não têm palavras para alinhar.",
+        "en": "The anchored lines have no words to align.",
+    },
+    "realign.failed": {
+        "pt": "O alinhamento não coube entre as âncoras (trecho curto demais para a letra?).",
+        "en": "The alignment didn't fit between the anchors (section too short for the lyrics?).",
+    },
+    "realign.no_audio": {
+        "pt": "Áudio da música não encontrado em {path}.",
+        "en": "Song audio not found in {path}.",
+    },
 }

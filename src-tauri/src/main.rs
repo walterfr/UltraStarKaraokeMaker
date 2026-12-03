@@ -1279,6 +1279,58 @@ async fn repitch_song(
     }
 }
 
+/// Realinha pelo CTC só o trecho entre as âncoras que o usuário marcou na
+/// revisão (item C6; ver python-sidecar/pipeline/realign.py). Recebe a música
+/// ATUAL da tela (com as edições não salvas) e devolve
+/// {notes, phrase_breaks_after_index, lines}; a tela aplica com desfazer.
+#[tauri::command]
+async fn realign_song(
+    app: tauri::AppHandle,
+    out_dir: String,
+    song: Song,
+    anchors: serde_json::Value,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    let (code_dir, python) = resolve_sidecar(&app, &lang)?;
+    let temp_in = PathBuf::from(&out_dir).join("_realign_in.json");
+    let json = serde_json::to_string(&serde_json::json!({ "song": song, "anchors": anchors }))
+        .map_err(|e| tr_err(&lang, "json_serialize", &e))?;
+    std::fs::write(&temp_in, json).map_err(|e| {
+        tr(&lang, "write_file")
+            .replace("{path}", &temp_in.display().to_string())
+            .replace("{err}", &e.to_string())
+    })?;
+
+    let mut cmd = Command::new(&python);
+    cmd.arg("-m").arg("pipeline.realign").arg("--dir").arg(&out_dir);
+    cmd.current_dir(&code_dir);
+    cmd.env("USKMAKER_LANG", &lang);
+    // mesmo motivo do spawn da geração: log do Python em UTF-8 no Windows
+    cmd.env("PYTHONUTF8", "1");
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let output = cmd.output().await;
+    let _ = std::fs::remove_file(&temp_in);
+
+    match output {
+        Ok(out) if out.status.success() => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let last_json = stdout
+                .lines()
+                .rev()
+                .find(|l| l.trim().starts_with('{'))
+                .unwrap_or(stdout.trim());
+            serde_json::from_str(last_json).map_err(|e| e.to_string())
+        }
+        Ok(out) => {
+            let err = String::from_utf8_lossy(&out.stderr);
+            let last = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("");
+            Err(last.to_string())
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 /// Setup in-app do ambiente de IA: roda o script de setup da plataforma
 /// (setup-sidecar.ps1 / setup-sidecar.sh) em modo NÃO interativo e transmite o progresso para a UI via evento
 /// "setup-log". Substitui o passo manual de "clicar com o direito no .ps1"
@@ -2512,6 +2564,7 @@ fn main() {
             torch_cuda_available,
             regenerate_video,
             repitch_song,
+            realign_song,
             fetch_video_info,
             update_ytdlp,
             fetch_netease_lyrics,
