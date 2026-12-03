@@ -26,7 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .align import SOURCE_CTC, SOURCE_CTC_LOW, WordTiming
+from .align import SOURCE_CONFIRMED, SOURCE_CTC, SOURCE_CTC_LOW, WordTiming
 from .beatgrid import BeatGrid
 from .i18n import t
 from .pitch import PitchExtractor, PitchTrack
@@ -890,7 +890,9 @@ def build_notes(
             # Palavra do CTC: o fim pode seguir a voz (ver SUSTAIN_*). A MESMA
             # leitura de pitch cobre o trecho extra - só a janela fica maior.
             limit = None
-            if wt.source in (SOURCE_CTC, SOURCE_CTC_LOW):
+            # "confirmed": início ancorado à mão na revisão (pipeline/realign.py),
+            # tempo do CTC como os outros
+            if wt.source in (SOURCE_CTC, SOURCE_CTC_LOW, SOURCE_CONFIRMED):
                 nxt = word_timings[idx + 1].start if idx + 1 < len(word_timings) else None
                 limit = sustain_limit(word_end, nxt)
             track = pitch_extractor.extract_word_track(str(vocals_wav_path), word_start, limit or word_end)

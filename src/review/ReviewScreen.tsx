@@ -555,6 +555,11 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   const [saving, setSaving] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [repitching, setRepitching] = useState(false);
+  // Âncoras manuais (C6): linha (índice do verso) -> início certo em segundos.
+  // Valem só para a estrutura de linhas em que foram marcadas (ver o efeito
+  // que as limpa) e somem depois de "Realinhar com âncoras".
+  const [anchors, setAnchors] = useState<Record<number, number>>({});
+  const [realigning, setRealigning] = useState(false);
   const [vocalScore, setVocalScore] = useState<{ simple: number; accurate: number } | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1433,6 +1438,10 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     [song]
   );
   const suspectLinesRef = useRef<LineRange[]>([]);
+  // Linha nova, apagada ou dividida muda o índice das linhas: âncora antiga
+  // apontaria para outra linha, então some (desfazer também conta).
+  const lineShape = song ? `${song.notes.length}|${song.phrase_breaks_after_index.join(",")}` : "";
+  useEffect(() => setAnchors({}), [lineShape]);
   suspectLinesRef.current = suspect.lines;
 
   // Linhas da tabela "Tempos da letra": cada linha do .lrc do LRCLIB ao lado
@@ -2011,6 +2020,20 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     draw();
   }, [mutate, draw]);
 
+  // Âncora manual (C6, tecla H): o início da linha da nota selecionada é o
+  // ponto atual da reprodução. De novo na mesma linha, troca o tempo.
+  const anchorSelectedLine = useCallback(() => {
+    const s = songRef.current;
+    const sel = selectedRef.current;
+    const audio = audioRef.current;
+    if (!s || sel === null || !audio) return;
+    const breaks = s.phrase_breaks_after_index;
+    const line = lineOf(s.notes.length, breaks, sel);
+    if (!line) return;
+    const idx = countLines(line.start, breaks);
+    setAnchors((a) => ({ ...a, [idx]: audio.currentTime }));
+  }, []);
+
   // Usado pela tabela de tempos: posiciona e TOCA a partir de um segundo
   // qualquer (o seekTo só posiciona). Limpa o playUntil pra não herdar a
   // parada automática do "tocar só esta nota".
@@ -2418,6 +2441,11 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         confirmSelectedLine();
         return;
       }
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "h") {
+        e.preventDefault();
+        anchorSelectedLine();
+        return;
+      }
 
       const sel = selectedRef.current;
       const s = songRef.current;
@@ -2540,7 +2568,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [togglePlay, undo, redo, mutate, playNote, draw, toggleMic, jumpToNextSuspectLine, confirmSelectedLine, toggleRecording, toggleClick]);
+  }, [togglePlay, undo, redo, mutate, playNote, draw, toggleMic, jumpToNextSuspectLine, confirmSelectedLine, anchorSelectedLine, toggleRecording, toggleClick]);
 
   // ------------------------------------------------------ ações pontuais
   // Generalização de deleteNote pra várias notas de uma vez (issue #11):
@@ -2998,6 +3026,37 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     }
   }
 
+  // C6: o CTC refaz só o trecho entre as âncoras (python-sidecar/pipeline/
+  // realign.py) sobre a música ATUAL da tela; o resultado entra como uma
+  // edição comum (Ctrl+Z desfaz, só vai pro disco ao salvar).
+  async function handleRealign() {
+    const s = songRef.current;
+    const list = Object.entries(anchors).map(([line, time]) => ({ line: Number(line), time }));
+    if (!s || list.length === 0) return;
+    setRealigning(true);
+    setStatusMsg(t("revRealignRunning"));
+    setActionError(null);
+    try {
+      const res = await invoke<{
+        notes: USNote[];
+        phrase_breaks_after_index: number[];
+        lines: number;
+      }>("realign_song", { outDir, song: s, anchors: list, lang });
+      mutate((d) => {
+        d.notes = res.notes;
+        d.phrase_breaks_after_index = res.phrase_breaks_after_index;
+      });
+      setSelected(null);
+      setStatusMsg(t("revRealignDone", { n: res.lines }));
+      draw();
+    } catch (err) {
+      setStatusMsg(null);
+      setActionError(typeof err === "string" ? err : t("revSaveError"));
+    } finally {
+      setRealigning(false);
+    }
+  }
+
   async function handleClose() {
     if (dirty) {
       const leave = await ask(t("revConfirmDiscard"), { title: "USKMaker", kind: "warning" });
@@ -3263,6 +3322,21 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         >
           {repitching ? t("revRepitchRunning") : t("revRepitchButton")}
         </button>
+        <button onClick={anchorSelectedLine} disabled={selected === null} title={t("revAnchorTitle")}>
+          {t("revAnchor")}
+        </button>
+        <button
+          onClick={() => void handleRealign()}
+          disabled={Object.keys(anchors).length === 0 || realigning || saving}
+          title={t("revRealignTitle")}
+        >
+          {realigning ? t("revRealignRunning") : t("revRealign", { n: Object.keys(anchors).length })}
+        </button>
+        {Object.keys(anchors).length > 0 && !realigning && (
+          <button onClick={() => setAnchors({})} title={t("revClearAnchorsTitle")}>
+            {t("revClearAnchors")}
+          </button>
+        )}
         {vocalScore && (
           <span className="dur-badge ok" title={t("revRepitchHint")}>
             {t("revVocalScoreBadge", { simple: vocalScore.simple, acc: vocalScore.accurate })}
@@ -3325,6 +3399,11 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
                 {Math.floor(v.time / 60)}:{String(Math.floor(v.time % 60)).padStart(2, "0")}
               </span>
               <span className="verse-text">{v.text}</span>
+              {anchors[i] !== undefined && (
+                <span className="verse-time" title={t("revAnchorTitle")}>
+                  ⚓ {Math.floor(anchors[i] / 60)}:{(anchors[i] % 60).toFixed(1).padStart(4, "0")}
+                </span>
+              )}
             </button>
           ))}
         </div>

@@ -93,6 +93,7 @@ SOURCE_LRC = "lrc"                # início de linha do .lrc (LRCLIB) - semi-med
 SOURCE_INTERPOLATED = "interpolated"  # estimado entre vizinhos (NÃO medido)
 SOURCE_CTC = "ctc"                # forced alignment global da letra (ctc_align.py) - medido
 SOURCE_CTC_LOW = "ctc_low"        # idem, numa linha de confiança baixa - conferir
+SOURCE_CONFIRMED = "confirmed"    # conferido pelo usuário na revisão (tecla K / âncora C6)
 
 
 @dataclass
