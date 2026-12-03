@@ -729,8 +729,10 @@ def prefer_whisper_over_ctc(
         estiver limpo (`w_interp < max_whisper_interp_frac`, 8%) E, nas palavras
         em que os dois discordam em > 1,0 s, o score médio do Whisper superar o
         do CTC em pelo menos `min_disagree_score_gap` (0,25).
+    `w_interp` conta como não medidas também as realinhadas de um Whisper sem
+    âncora (align.unmeasured_count): o colapso "100% realign" não vence o CTC.
     """
-    from .align import SOURCE_INTERPOLATED
+    from .align import unmeasured_count
 
     if not ctc_timings:
         return bool(whisper_timings)
@@ -738,9 +740,7 @@ def prefer_whisper_over_ctc(
         return False
 
     c_low = low_confidence_frac(ctc_timings)
-    w_interp = sum(
-        1 for w in whisper_timings if _w_get(w, "source") == SOURCE_INTERPOLATED
-    ) / max(len(whisper_timings), 1)
+    w_interp = unmeasured_count(whisper_timings) / max(len(whisper_timings), 1)
 
     if w_interp >= c_low and c_low > 0:
         return False

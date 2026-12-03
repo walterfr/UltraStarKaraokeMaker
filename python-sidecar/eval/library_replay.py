@@ -728,7 +728,7 @@ def _cached_alignment(stem: Path, cache: Path, gwords: list[dict],
         with open(aj, encoding="utf-8") as f:
             return json.load(f)
 
-    from pipeline.align import align_lyrics_to_audio, alignment_stats
+    from pipeline.align import align_lyrics_to_audio, alignment_stats, unmeasured_count
 
     lyrics_path = cache / "lyrics.txt"
     lyrics_path.write_text(gold_lyrics_text(gwords), encoding="utf-8")
@@ -736,7 +736,7 @@ def _cached_alignment(stem: Path, cache: Path, gwords: list[dict],
     log(f"  align (whisperx, lang={language})...")
     timings = align_lyrics_to_audio(stem, lyrics_path, language=language,
                                     device=device, **_whisper_kwargs(device))
-    interp = alignment_stats(timings)["by_source"]["interpolated"]
+    interp = unmeasured_count(timings)
     interp_frac = interp / max(len(timings), 1)
 
     rescue = {"tried": False, "won": False, "base_interp_frac": round(interp_frac, 3)}
@@ -750,7 +750,7 @@ def _cached_alignment(stem: Path, cache: Path, gwords: list[dict],
                 lead = isolate_lead_vocal(stem, cache)
             retry = align_lyrics_to_audio(lead, lyrics_path, language=language,
                                           device=device, **_whisper_kwargs(device))
-            retry_interp = alignment_stats(retry)["by_source"]["interpolated"]
+            retry_interp = unmeasured_count(retry)
             rescue["lead_interp_frac"] = round(retry_interp / max(len(retry), 1), 3)
             if retry_interp < interp:
                 rescue["won"] = True

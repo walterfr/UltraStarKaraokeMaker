@@ -1333,6 +1333,35 @@ def realign_gap_windows(
     return promoted
 
 
+# Realinhamento SEM âncora não é medida. Com quase nenhuma palavra casada na
+# transcrição livre, o passe 3 (realign_gap_windows) vira um forced alignment
+# global numa janela só, e o CTC espreme a letra inteira no trecho com
+# energia: as palavras saem "realign", nenhuma "interpolated", e quem compara
+# alinhamentos pela contagem de interpoladas (resgates 4b/4d/4c, arbitragem
+# com o CTC) escolhe o colapso. Medido (03/12/2026, G2): Blood On The Dance
+# Floor com Roformer de vocais, 4b no lead quase mudo -> 376 realign + 1
+# âncora, 0 interpoladas, 377 palavras em 57 s, w_1s 0,74 -> 0,02; Manu Chao
+# Clandestino (Roformer karaoke) 100% realign -> w_1s 0. Nos 456 alinhamentos
+# Whisper em cache só esses dois ficam abaixo de 5% de âncoras; o próximo
+# tem 10,8% (Supergrass, que já falha por interpolação).
+MIN_ANCHORED_FRAC = 0.05
+
+
+def unmeasured_count(timings: list) -> int:
+    """
+    Palavras sem medida confiável, para COMPARAR alinhamentos do Whisper:
+    as interpoladas e, quando menos de MIN_ANCHORED_FRAC das palavras foi
+    ancorada (anchor/fuzzy/lrc), também as realinhadas. Aceita WordTiming
+    ou dict (cache do harness).
+    """
+    src = [w.get("source") if isinstance(w, dict) else w.source for w in timings]
+    unmeasured = src.count(SOURCE_INTERPOLATED)
+    anchored = sum(s in (SOURCE_ANCHOR, SOURCE_FUZZY, SOURCE_LRC) for s in src)
+    if anchored < MIN_ANCHORED_FRAC * len(src):
+        unmeasured += src.count(SOURCE_REALIGN)
+    return unmeasured
+
+
 def alignment_stats(timings: list[WordTiming]) -> dict:
     """Resumo por fonte + maiores runs ainda interpoladas (diagnóstico)."""
     counts = {s: 0 for s in (SOURCE_ANCHOR, SOURCE_FUZZY, SOURCE_REALIGN, SOURCE_LRC,

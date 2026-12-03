@@ -448,6 +448,38 @@ def test_should_try_whisper_fallback_and_prefer_whisper_over_ctc():
     assert prefer_whisper_over_ctc(uncertain_ctc, clean_whi) is True
 
 
+def test_realign_sem_ancora_conta_como_nao_medido():
+    """
+    Trava o porquê (G2, 03/12/2026): com quase nenhuma âncora, o passe 3 do
+    Whisper vira um forced alignment global e espreme a letra inteira no trecho
+    com energia. Sai 100% "realign", 0 interpoladas - e o resgate 4b (ganha quem
+    tem MENOS interpoladas) e a arbitragem com o CTC escolhiam esse colapso
+    (Blood On The Dance Floor com Roformer: 376 realign + 1 âncora, w_1s
+    0,74 -> 0,02). Realign COM âncoras (o caso normal) segue valendo como medido.
+    """
+    from pipeline.align import WordTiming, unmeasured_count
+    from pipeline.ctc_align import prefer_whisper_over_ctc
+
+    def whi(n_anchor, n_realign, n_interp):
+        srcs = ["anchor"] * n_anchor + ["realign"] * n_realign + ["interpolated"] * n_interp
+        return [WordTiming(word="lalu", start=i * 0.4, end=i * 0.4 + 0.3, score=0.6, source=s)
+                for i, s in enumerate(srcs)]
+
+    colapso = whi(1, 99, 0)     # 1% de âncoras: realinhamento global
+    normal = whi(20, 66, 14)    # o normal do Whisper: realign entre âncoras
+    assert unmeasured_count(colapso) == 99
+    assert unmeasured_count(normal) == 14
+    assert unmeasured_count([{"source": "realign"}] * 3) == 3  # cache do harness (dict)
+    assert unmeasured_count([]) == 0
+    # resgate 4b/4d/4c: o colapso não pode ganhar de uma base com 14 interpoladas
+    assert not unmeasured_count(colapso) < unmeasured_count(normal)
+
+    ctc_ruim = [WordTiming(word="lalu", start=i * 0.4, end=i * 0.4 + 0.3, score=0.1,
+                           source="ctc_low" if i % 5 < 3 else "ctc") for i in range(100)]
+    assert prefer_whisper_over_ctc(ctc_ruim, colapso) is False
+    assert prefer_whisper_over_ctc(ctc_ruim, normal) is True  # c_low 0,6 > 0,35 e 0,14 < 0,6
+
+
 def test_detect_line_collapse_identifies_squished_metal_verses():
     from pipeline.ctc_align import detect_line_collapse
 

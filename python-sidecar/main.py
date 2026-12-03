@@ -50,6 +50,7 @@ from pipeline.align import (
     align_lyrics_to_audio,
     alignment_stats,
     count_singer_tagged_lines,
+    unmeasured_count,
 )
 from pipeline.beatgrid import detect_bpm, detect_musical_key
 from pipeline.build_song import build_song
@@ -780,9 +781,10 @@ def _align_with_whisper(stems, source, work_path: Path, lyrics_path: str, langua
     # ancorada). Então o stem combinado do Demucs é o padrão, e o stem
     # isolado é só tentativa de resgate quando a âncora ficou fraca -
     # ganha quem tiver MENOS palavras interpoladas (sinal interno de
-    # qualidade, não precisa de ground truth). NÃO-FATAL: qualquer falha
+    # qualidade, não precisa de ground truth; realinhadas sem âncora contam
+    # como não medidas, ver align.unmeasured_count). NÃO-FATAL: qualquer falha
     # (download do modelo ~900MB, etc.) mantém o resultado que já temos.
-    interp_frac = alignment_stats(word_timings)["by_source"]["interpolated"] / max(len(word_timings), 1)
+    interp_frac = unmeasured_count(word_timings) / max(len(word_timings), 1)
     if interp_frac > 0.10 and duet:
         # Em dueto, o resgate 4b é CONTRAPRODUCENTE: isolate_lead_vocal isola a
         # voz PRINCIPAL, o que descartaria o 2º cantor - exatamente o que o
@@ -801,8 +803,8 @@ def _align_with_whisper(stems, source, work_path: Path, lyrics_path: str, langua
                 synced_lyrics_path=Path(synced_lyrics_path) if synced_lyrics_path else None,
                 strict_lrc=strict_lrc,
             )
-            retry_interp = alignment_stats(retry_timings)["by_source"]["interpolated"]
-            base_interp = alignment_stats(word_timings)["by_source"]["interpolated"]
+            retry_interp = unmeasured_count(retry_timings)
+            base_interp = unmeasured_count(word_timings)
             debug_log(f"ETAPA 4b - interpoladas: demucs={base_interp} lead={retry_interp}")
             if retry_interp < base_interp:
                 word_timings = retry_timings
@@ -836,7 +838,7 @@ def _align_with_whisper(stems, source, work_path: Path, lyrics_path: str, langua
     # só tenta quando já está ruim (interp_frac>0,10), ganha quem tiver MENOS
     # palavras interpoladas (sinal interno, sem ground truth). Roda ANTES do
     # 4c (que reseparara o Demucs, caro) porque é barato - reusa o mesmo stem.
-    interp_frac = alignment_stats(word_timings)["by_source"]["interpolated"] / max(len(word_timings), 1)
+    interp_frac = unmeasured_count(word_timings) / max(len(word_timings), 1)
     if interp_frac > 0.10:
         console.print(t("main.rescue4d_try", pct=100 * interp_frac))
         debug_log(f"ETAPA 4d - resgate VAD sensivel: interp_frac={interp_frac:.2f}")
@@ -848,8 +850,8 @@ def _align_with_whisper(stems, source, work_path: Path, lyrics_path: str, langua
                 vad_options={"vad_onset": 0.3, "vad_offset": 0.2},
                 strict_lrc=strict_lrc,
             )
-            vad_retry_interp = alignment_stats(vad_retry_timings)["by_source"]["interpolated"]
-            base_interp = alignment_stats(word_timings)["by_source"]["interpolated"]
+            vad_retry_interp = unmeasured_count(vad_retry_timings)
+            base_interp = unmeasured_count(word_timings)
             debug_log(f"ETAPA 4d - interpoladas: atual={base_interp} vad_sensivel={vad_retry_interp}")
             if vad_retry_interp < base_interp:
                 word_timings = vad_retry_timings
@@ -885,7 +887,7 @@ def _align_with_whisper(stems, source, work_path: Path, lyrics_path: str, langua
     #
     # Mesmo contrato do resgate: ganha quem tiver MENOS palavras interpoladas
     # (sinal interno, sem ground truth) e qualquer falha é NÃO-FATAL.
-    interp_frac = alignment_stats(word_timings)["by_source"]["interpolated"] / max(len(word_timings), 1)
+    interp_frac = unmeasured_count(word_timings) / max(len(word_timings), 1)
     if interp_frac * 100 > ALIGNMENT_FAILED_PCT:
         console.print(t("main.rescue4c_try", pct=100 * interp_frac))
         debug_log(f"ETAPA 4c - 2a separacao: interp_frac={interp_frac:.2f}")
@@ -897,8 +899,8 @@ def _align_with_whisper(stems, source, work_path: Path, lyrics_path: str, langua
                 synced_lyrics_path=Path(synced_lyrics_path) if synced_lyrics_path else None,
                 strict_lrc=strict_lrc,
             )
-            retry_interp = alignment_stats(retry_timings)["by_source"]["interpolated"]
-            base_interp = alignment_stats(word_timings)["by_source"]["interpolated"]
+            retry_interp = unmeasured_count(retry_timings)
+            base_interp = unmeasured_count(word_timings)
             debug_log(f"ETAPA 4c - interpoladas: 1a separacao={base_interp} 2a={retry_interp}")
             if retry_interp < base_interp:
                 word_timings = retry_timings
