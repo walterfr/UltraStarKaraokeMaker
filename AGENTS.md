@@ -146,7 +146,7 @@ Esta seção junta o que estava só na memória privada do Claude Code, para qua
 
 ### Repositórios vizinhos já analisados (não reanalisar)
 
-- **Renderam**: `rakuri255/UltraSinger` (números da letra, `#GAP` em 10 ms, motivação do melisma), `UltraStar-Deluxe/format` (`#AUDIO`, `#VOCALS`/`#INSTRUMENTAL`, pitch módulo 12), `UltraStar-Deluxe/USDX` (prova do `~`), `bohning/usdb_syncer` (sanitização de nome, `[VOC]`/`[INSTR]`, `BPM_THRESHOLD=200`), `linto-ai/whisper-timestamped` (issue #8, dígito virando âncora falsa), `vicsaizo/Karaokiza` (emoji, avc1, itch.io, títulos PT/ES, validação de metadados; falta `detect_language_by_vote` = item D3).
+- **Renderam**: `rakuri255/UltraSinger` (números da letra, `#GAP` em 10 ms, motivação do melisma; **revisto em 02/12/2026**, v0.0.13 e PRs #295/#326/#330–#338: viraram os itens D3 e I1–I4 do plano; descartados com motivo: #337/#336/#338/#326/#331 já resolvidos no nosso writer/repitch/build_song/MIDI/tags, quantização de notas pelo tom, e do PR #328 "multi-engine" Roformer/SCNet, snap de onset, prompts por idioma e calibração de GAP, todos NO-GO medidos; **alerta deles: o `audio-separator` novo pede torch mais novo que o `torch~=2.8` do whisperx**, conferir antes de atualizar um dos dois), `UltraStar-Deluxe/format` (`#AUDIO`, `#VOCALS`/`#INSTRUMENTAL`, pitch módulo 12), `UltraStar-Deluxe/USDX` (prova do `~`), `bohning/usdb_syncer` (sanitização de nome, `[VOC]`/`[INSTR]`, `BPM_THRESHOLD=200`), `linto-ai/whisper-timestamped` (issue #8, dígito virando âncora falsa), `vicsaizo/Karaokiza` (emoji, avc1, itch.io, títulos PT/ES, validação de metadados; falta `detect_language_by_vote` = item D3).
 - **Positivos guardados**: `stemdeckapp/stemdeck` (Apache-2.0, mesma stack; referência de empacotamento macOS arm64), `retotito/UltrastarCreatorTool` (sem licença; mesma premissa de letra fornecida; tem curva de pitch atrás das notas e sing-along), `thewh1teagle/vibe` e `cjpais/Handy` (Tauri + whisper.cpp sem Python: direção de longo prazo, não tarefa; Handy sugere download manual de modelo como plano B para rede que bloqueia o Hugging Face).
 - **Descartados**: `nomadkaraoke/karaoke-gen` (API paga; mas a issue #792 deles pede exatamente a nossa premissa), `zh-plus/openlrc`, `BBleae/whisper-lrc`, `dotslashgabut/lyricflow`, `AIXerum/faster-whisper`, Nightingale, UVR, pikaraoke, cog-musicgen-remixer, OmniVoice (AGPL), `nschmidtdev/USDB-Importer` (GPL), `sc0ty/subsync`, Voxtral, `marl/crepe` (SwiftF0 é mais leve e já em PyTorch), stable-ts (arquivado), aeneas, MFA, NeMo, gentle, karlyriceditor (GPL; ideia de tap-to-time).
 - **Padrão**: todo vizinho transcreve do zero; nenhum parte da letra fornecida. Esse é o diferencial do USKMaker.
@@ -199,7 +199,7 @@ Já feito e fora da lista: arbitragem por música com Whisper guardado (`prefer_
 | ID | Item | Evidência | Esforço |
 |---|---|---|---|
 | D2 | **Feito em 14/11, lançado na v2.8.0.** Aceitar resultado de metadados só se artista **e** título parecem com a busca (`difflib`, sem dependência nova) | `_pick_itunes_result` e `_mb_find_artist_mbid` pegam o 1º resultado | M |
-| D3 | Idioma por votação nas 5 janelas de 30 s com mais voz, só no caminho sem letra | `transcribe_lyrics` usa o idioma da interface | M |
+| D3 | Idioma por votação nas 5 janelas de 30 s com mais voz, só no caminho sem letra. Receita pronta no UltraSinger PR #332 (tira quadros de 100 ms em silêncio, até 3 janelas de 30 s, soma as probabilidades, `None` com menos de 5 s de canto; numa intro de 17 s: en 0,52/nn 0,32 → en 0,93). Bônus: avisar quando o idioma informado diverge do detectado | `transcribe_lyrics` usa o idioma da interface; conferir no seed-set contra o `#LANGUAGE` do gold (só encoder) | P–M |
 
 ### E. Robustez, segurança e CI
 
@@ -217,6 +217,16 @@ Já feito e fora da lista: arbitragem por música com Whisper guardado (`prefer_
 | H1 | **Mesclado em 02/12, lançado na v2.11.0:** PR #40 (GPU AMD no Windows via ROCm, @FLoggedful), com dois ajustes nossos no `setup-sidecar.ps1`: torch ROCm que não instala cai para torch de CPU; CTranslate2 ROCm que não importa volta para o do PyPI. Não testado em AMD aqui (só a revisão: NVIDIA/CPU idênticos, 1175 pytest, 29 cargo test). Pedido original: revisar antes de decidir. NVIDIA e CPU não podem mudar; o caminho AMD usa torch 2.9.1 alpha da AMD com `--overrides` sobre o pin do whisperx | M |
 | H2 | Revisão de #41/#42, achados baixos não corrigidos: `connectMidi` duas vezes ao mesmo tempo (auto + clique, ou StrictMode no `tauri dev`) vaza os listeners `midi-message`/`midi-devices`; gravação com `R` só tira snapshot na 1ª mudança do passe, então outra edição no meio mistura o undo | P |
 | H3 | Testar no app com teclado MIDI real: porta presa por outro programa não reconecta a cada 2 s; desplugar com tecla segurada solta a nota; corte com o mouse; clique do metrônomo | P (manual) |
+
+### I. Ideias do UltraSinger (revisão de 02/12/2026)
+
+| ID | Item | Medido | Esforço |
+|---|---|---|---|
+| I1 | Pitch: quadros fora de 65–1050 Hz (C2–C6) com confiança 0 e pitch da nota por voto ponderado pela confiança (UltraSinger PR #334: rock com gritos, nota mais alta B6 → C6). Hoje `pipeline/pitch.py` usa `fmax=2093.75` e mediana dos vozeados com confiança ≥ 0,55; o fold de oitava não pega harmônico travado que não é oitava | não; medir corr e ±2 st mod 12 nas 55 e conferir se o teto em C6 corta soprano do gold | P **[medir]** |
+| I2 | `#KEY` sobre a música inteira descartando quadros com RMS < 1e-3 (UltraSinger PR #333). Hoje `detect_musical_key` olha só os primeiros 90 s do instrumental. Só muda o cabeçalho (não quantizamos notas pelo tom) | — | P |
+| I3 | Vídeo local como entrada vira `#VIDEO` (hoje `normalize_local_file` extrai o áudio e descarta o vídeo). Decidir "é vídeo" por ffprobe ignorando stream com `disposition.attached_pic`, senão mp3/m4a/flac com capa viram vídeo (o bug do UltraSinger PR #330) | — | P–M |
+| I4 | Pular a separação quando a entrada já é voz isolada (UltraSinger PR #295, com checagem e cache invalidado quando o áudio muda). Nicho; nunca como padrão | — | P–M |
+| I5 | Dueto P1/P2 automático por diarização (K-Means sobre MFCC/ECAPA; ideia do UltraSinger PR #328, código de IA não revisado, só a ideia; coincide com a ideia do @Alejololer). O writer já grava P1/P2 e notas "ambos" | não; medir em duetos da gold | G **[medir]** |
 
 ### F. Pendências antigas
 
