@@ -579,14 +579,15 @@ def _whisper_kwargs(device: str) -> dict:
 
 
 def _app_alignment(stem: Path, cache: Path, gwords: list[dict], language: str,
-                   device: str, audio: str, lrc: str | None, lrc_jitter: float) -> dict:
+                   device: str, audio: str, lrc: str | None, lrc_jitter: float,
+                   verify: bool = False) -> dict:
     """Etapa 4 pela orquestração REAL do app (main._align_stage_ctc): CTC,
     resgate 4b, arbitragem com o Whisper (com os resgates 4b/4d/4c dele),
     re-flag das linhas e, com `lrc`, o caminho do .lrc não aprovado (LRCLIB).
     O harness antigo (aligner="ctc") reimplementa isso e não passa .lrc (C4).
     Os stems ficam fixos: o resgate 4b reusa o lead_vocals.wav do cache e a
     2ª separação do 4c é feita uma vez e guardada em cache/stems_retry."""
-    tag = "app" + (f"_lrc{lrc}" + (f"_j{lrc_jitter:g}" if lrc_jitter else "") if lrc else "")
+    tag = "app" + (f"_lrc{lrc}" + (f"_j{lrc_jitter:g}" if lrc_jitter else "") if lrc else "")         + ("_verify" if verify else "")
     aj = cache / f"align_{tag}.json"
     if aj.exists():
         with open(aj, encoding="utf-8") as f:
@@ -631,7 +632,7 @@ def _app_alignment(stem: Path, cache: Path, gwords: list[dict], language: str,
             Stems(vocals=stem, instrumental=cache / "no_vocals.wav"),
             types.SimpleNamespace(audio_wav=Path(audio)), cache / "app_work",
             str(lyrics_path), language, device, duet=False, whisper_model="auto",
-            synced_lyrics_path=str(synced) if synced else None,
+            synced_lyrics_path=str(synced) if synced else None, verify_alignment=verify,
         )
     finally:
         app.isolate_lead_vocal, app.separate_vocals = real_lead, real_sep
@@ -786,7 +787,7 @@ def _cached_pitch(stem: Path, cache: Path):
 
 def _run_song(song: dict, run_dir: str, slug: str, device: str, aligner: str = "ctc",
               separator: str = "demucs", roformer_model: str | None = None,
-              lrc: str | None = None, lrc_jitter: float = 0.0) -> dict:
+              lrc: str | None = None, lrc_jitter: float = 0.0, verify: bool = False) -> dict:
     chart = usdx_parse.read_file(song["gold"])
     gwords = gold_words(chart)
     if len(gwords) < 30:
@@ -808,7 +809,8 @@ def _run_song(song: dict, run_dir: str, slug: str, device: str, aligner: str = "
 
     vocals, instrumental = _cached_stems(song["mp3"], cache, device, separator, roformer_model)
     if aligner == "app":
-        align_res = _app_alignment(vocals, cache, gwords, language, device, song["mp3"], lrc, lrc_jitter)
+        align_res = _app_alignment(vocals, cache, gwords, language, device, song["mp3"], lrc, lrc_jitter,
+                                   verify)
     else:
         align_res = _cached_alignment(vocals, cache, gwords, language, device, aligner=aligner)
     times, hz, voicing = _cached_pitch(vocals, cache)
@@ -841,7 +843,8 @@ def _run_song(song: dict, run_dir: str, slug: str, device: str, aligner: str = "
 
 def run_song(song: dict, run_dir: str, device: str, aligner: str = "ctc",
              separator: str = "demucs", roformer_model: str | None = None,
-             lrc: str | None = None, lrc_jitter: float = 0.0, results: str = "results") -> None:
+             lrc: str | None = None, lrc_jitter: float = 0.0, results: str = "results",
+             verify: bool = False) -> None:
     slug = slugify(song["name"])
     rj = os.path.join(run_dir, results, f"{slug}.json")
     ej = os.path.join(run_dir, results, f"{slug}.error.json")
@@ -852,7 +855,7 @@ def run_song(song: dict, run_dir: str, device: str, aligner: str = "ctc",
     try:
         res = _run_song(song, run_dir, slug, device, aligner=aligner,
                         separator=separator, roformer_model=roformer_model,
-                        lrc=lrc, lrc_jitter=lrc_jitter)
+                        lrc=lrc, lrc_jitter=lrc_jitter, verify=verify)
         with open(rj, "w", encoding="utf-8") as f:
             json.dump(res, f, ensure_ascii=False, indent=1, default=float)
     except UnmeasurableSong as e:
@@ -1109,6 +1112,10 @@ def main() -> int:
                          "'gold' = início de cada linha tirado do chart gold")
     ap.add_argument("--lrc-jitter", type=float, default=0.0,
                     help="desloca cada linha do .lrc gold em até ±N s (semente fixa)")
+    ap.add_argument("--verify-alignment", action="store_true",
+                    help="(só --aligner app) liga o modo verificação (C7): o Whisper roda em toda "
+                         "música, o que também alimenta a fusão por linha (C1). Grava em "
+                         "results-app-verify/ (cache align_app_verify.json), sem tocar no results-app/")
     ap.add_argument("--aggregate-only", action="store_true")
     # Separador da Etapa 2 (AGENTS.md, G2). Cada separador/modelo grava numa
     # pasta própria: os stems ficam em cache por música e não podem misturar.
@@ -1162,12 +1169,12 @@ def main() -> int:
         for lg in REPORT_LANGS)
     log(f"sample: {len(sample)} songs ({counts})")
 
-    if args.lrc and args.aligner != "app":
-        ap.error("--lrc só vale com --aligner app")
+    if (args.lrc or args.verify_alignment) and args.aligner != "app":
+        ap.error("--lrc e --verify-alignment só valem com --aligner app")
     results = "results"
     if args.aligner == "app":
         results += "-app" + (f"-lrc{args.lrc}" + (f"-j{args.lrc_jitter:g}" if args.lrc_jitter else "")
-                             if args.lrc else "")
+                             if args.lrc else "") + ("-verify" if args.verify_alignment else "")
     for sub in (results, "cache"):
         os.makedirs(os.path.join(run_dir, sub), exist_ok=True)
 
@@ -1176,7 +1183,8 @@ def main() -> int:
             log(f"[{i}/{len(sample)}]")
             run_song(song, run_dir, args.device, aligner=args.aligner,
                      separator=args.separator, roformer_model=args.roformer_model,
-                     lrc=args.lrc, lrc_jitter=args.lrc_jitter, results=results)
+                     lrc=args.lrc, lrc_jitter=args.lrc_jitter, results=results,
+                     verify=args.verify_alignment)
 
     aggregate(sample, run_dir, results)
     return 0
