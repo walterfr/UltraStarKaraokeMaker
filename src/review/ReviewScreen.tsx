@@ -87,6 +87,9 @@ import {
   storeVolume,
 } from "./reviewPrefs";
 import VolumeControl from "./VolumeControl";
+import VerseList from "./VerseList";
+import TimingLegend from "./TimingLegend";
+import NoteInspector, { GroupInspector } from "./NoteInspector";
 
 // USKMaker - Fase 4: tela de revisão manual do alinhamento (estilo Yass).
 //
@@ -2756,17 +2759,6 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     draw();
   }
 
-  const sourceLabels: Record<string, string> = {
-    anchor: t("revSourceAnchor"),
-    fuzzy: t("revSourceFuzzy"),
-    realign: t("revSourceRealign"),
-    lrc: t("revSourceLrc"),
-    interpolated: t("revSourceInterp"),
-    ctc: t("revSourceCtc"),
-    ctc_low: t("revSourceCtcLow"),
-    confirmed: t("revSourceConfirmed"),
-  };
-
   return (
     <div className="review-screen">
       <div className="review-header">
@@ -3029,26 +3021,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       />
 
       <div className="review-main">
-        <div className="verse-list">
-          {verses.map((v, i) => (
-            <button
-              key={i}
-              id={`verse-item-${i}`}
-              className={`verse-item ${i === activeVerse ? "active" : ""}`}
-              onClick={() => jumpToVerse(i)}
-            >
-              <span className="verse-time">
-                {Math.floor(v.time / 60)}:{String(Math.floor(v.time % 60)).padStart(2, "0")}
-              </span>
-              <span className="verse-text">{v.text}</span>
-              {anchors[i] !== undefined && (
-                <span className="verse-time" title={t("revAnchorTitle")}>
-                  ⚓ {Math.floor(anchors[i] / 60)}:{(anchors[i] % 60).toFixed(1).padStart(4, "0")}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
+        <VerseList verses={verses} activeVerse={activeVerse} anchors={anchors} onJump={jumpToVerse} />
         <div
           style={{
             position: "relative",
@@ -3095,32 +3068,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       />
 
       {hasSourceInfo && (
-        <div className="review-legend">
-          <span className="legend-title">{t("revLegendTiming")}</span>
-          {(
-            [
-              [
-                SOURCE_COLORS.anchor,
-                song.notes.some((n) => n.source === "ctc" || n.source === "ctc_low")
-                  ? t("revLegendCtc")
-                  : t("revLegendAnchor"),
-              ],
-              [SOURCE_COLORS.fuzzy, t("revLegendFuzzy")],
-              [SOURCE_COLORS.realign, t("revLegendRealign")],
-              [SOURCE_COLORS.lrc, t("revLegendLrc")],
-              [SOURCE_COLORS.interpolated, t("revLegendInterp")],
-              [LOW_CONFIDENCE_COLOR, t("revLegendLowScore")],
-              [SOURCE_COLORS.confirmed, t("revLegendConfirmed")],
-              ["#c9a227", t("revLegendGolden")],
-              ["#4a4a58", t("revLegendFreestyle")],
-            ] as const
-          ).map(([color, label]) => (
-            <span key={label} className="legend-item">
-              <span className="legend-chip" style={{ background: color }} />
-              {label}
-            </span>
-          ))}
-        </div>
+        <TimingLegend notes={song.notes} />
       )}
 
       <ShortcutLegend
@@ -3134,128 +3082,22 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       />
 
       {multiSelected.size > 1 && (
-        <div className="note-inspector">
-          <div className="field-group inspector-side">
-            <span className="note-time">
-              {t("revGroupSelected", { n: multiSelected.size })}
-            </span>
-
-            <label>{t("revType")}</label>
-            <select
-              value=""
-              onChange={(e) => {
-                const value = e.target.value;
-                if (!value) return;
-                setNotesType(Array.from(multiSelected), value);
-                e.target.value = "";
-              }}
-            >
-              <option value="">—</option>
-              <option value=":">{t("revTypeNormal")}</option>
-              <option value="*">{t("revTypeGolden")}</option>
-              <option value="F">{t("revTypeFreestyle")}</option>
-              <option value="R">{t("revTypeRap")}</option>
-              <option value="G">{t("revTypeGoldenRap")}</option>
-            </select>
-
-            <button
-              className="danger"
-              onClick={() => deleteNotes(Array.from(multiSelected))}
-            >
-              {t("revDeleteGroup")}
-            </button>
-          </div>
-        </div>
+        <GroupInspector
+          count={multiSelected.size}
+          onSetType={(value) => setNotesType(Array.from(multiSelected), value)}
+          onDelete={() => deleteNotes(Array.from(multiSelected))}
+        />
       )}
 
       {multiSelected.size <= 1 && sel !== null && selected !== null && (
-        <div className="note-inspector">
-          <div className="field-group">
-            <label>{t("revSyllable")}</label>
-            <input
-              type="text"
-              value={sel.text}
-              onChange={(e) => mutate((d) => void (d.notes[selected].text = e.target.value))}
-            />
-          </div>
-          <div className="field-group">
-            <label>{t("revStartBeat")}</label>
-            <input
-              type="number"
-              value={sel.start_beat}
-              onChange={(e) => {
-                const v = parseInt(e.target.value, 10);
-                if (!isNaN(v)) mutate((d) => void (d.notes[selected].start_beat = v));
-              }}
-            />
-          </div>
-          <div className="field-group">
-            <label>{t("revDuration")}</label>
-            <input
-              type="number"
-              min={1}
-              value={sel.duration_beats}
-              onChange={(e) => {
-                const v = parseInt(e.target.value, 10);
-                if (!isNaN(v) && v >= 1)
-                  mutate((d) => void (d.notes[selected].duration_beats = v));
-              }}
-            />
-          </div>
-          <div className="field-group">
-            <label>{t("revPitch")}</label>
-            <input
-              type="number"
-              value={sel.pitch}
-              onChange={(e) => {
-                const v = parseInt(e.target.value, 10);
-                if (!isNaN(v)) mutate((d) => void (d.notes[selected].pitch = v));
-              }}
-            />
-          </div>
-          <div className="field-group">
-            <label>{t("revType")}</label>
-            <select
-              value={sel.note_type}
-              onChange={(e) => mutate((d) => void (d.notes[selected].note_type = e.target.value))}
-            >
-              <option value=":">{t("revTypeNormal")}</option>
-              <option value="*">{t("revTypeGolden")}</option>
-              <option value="F">{t("revTypeFreestyle")}</option>
-              <option value="R">{t("revTypeRap")}</option>
-              <option value="G">{t("revTypeGoldenRap")}</option>
-            </select>
-          </div>
-          <div className="field-group inspector-side">
-            <label className="checkbox-line">
-              <input
-                type="checkbox"
-                checked={song.phrase_breaks_after_index.includes(selected)}
-                onChange={() => togglePhraseBreak(selected)}
-              />
-              {t("revPhraseBreak")}
-            </label>
-            <span className="note-time">
-              {t("revNoteTime", {
-                start: beatToSec(song, sel.start_beat).toFixed(2),
-                dur: (sel.duration_beats * beatDuration(song)).toFixed(2),
-              })}
-            </span>
-            {sel.source != null && (
-              <span
-                className="note-source"
-                style={{ color: isLowConfidenceAnchor(sel) ? LOW_CONFIDENCE_COLOR : SOURCE_COLORS[sel.source] ?? "#9a9aa8" }}
-              >
-                {sourceLabels[sel.source] ?? sel.source}
-                {/* score cru visível pra não fazer o revisor confiar cegamente num threshold arbitrário */}
-                {typeof sel.score === "number" && ` (${sel.score.toFixed(2)})`}
-              </span>
-            )}
-            <button className="danger" onClick={() => deleteNote(selected)}>
-              {t("revDeleteNote")}
-            </button>
-          </div>
-        </div>
+        <NoteInspector
+          song={song}
+          sel={sel}
+          selected={selected}
+          mutate={mutate}
+          onTogglePhraseBreak={togglePhraseBreak}
+          onDelete={deleteNote}
+        />
       )}
 
       {statusMsg && <div className="result-box slim">{statusMsg}</div>}
