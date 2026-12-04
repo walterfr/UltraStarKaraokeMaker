@@ -3,7 +3,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog, ask } from "@tauri-apps/plugin-dialog";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { getVersion } from "@tauri-apps/api/app";
 import { check as checkOtaUpdate, Update as OtaUpdate } from "@tauri-apps/plugin-updater";
@@ -32,7 +31,6 @@ import type {
 } from "./app/types";
 import {
   SETTINGS_KEY,
-  WINDOW_KEY,
   type PersistedSettings,
   QUEUE_KEY,
   loadSettings,
@@ -47,7 +45,7 @@ import AssetPanel from "./app/AssetPanel";
 import QueuePanel from "./app/QueuePanel";
 import StepsCard, { STEP_KEYS } from "./app/StepsCard";
 import ResultSummary from "./app/ResultSummary";
-const appWindow = "__TAURI_INTERNALS__" in window ? getCurrentWindow() : null;
+import { appWindow, useWindowState } from "./app/appWindow";
 
 // USKMaker - tela principal.
 //
@@ -353,48 +351,7 @@ function App() {
     }
   }, []);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        if (!appWindow) return;
-        const w = JSON.parse(localStorage.getItem(WINDOW_KEY) ?? "null");
-        if (w && w.width > 400 && w.height > 300) {
-          await appWindow.setSize(new PhysicalSize(w.width, w.height));
-          if (typeof w.x === "number" && typeof w.y === "number" && w.x > -50 && w.y > -50) {
-            await appWindow.setPosition(new PhysicalPosition(w.x, w.y));
-          }
-        }
-      } catch {
-        /* estado de janela corrompido - ignora e usa o padrão */
-      }
-    })();
-
-    if (!appWindow) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const persistWindow = async () => {
-      try {
-        const size = await appWindow.outerSize();
-        const pos = await appWindow.outerPosition();
-        localStorage.setItem(
-          WINDOW_KEY,
-          JSON.stringify({ width: size.width, height: size.height, x: pos.x, y: pos.y })
-        );
-      } catch {
-        /* janela pode estar fechando */
-      }
-    };
-    const debounced = () => {
-      clearTimeout(timer);
-      timer = setTimeout(persistWindow, 400);
-    };
-    const unlistenResize = appWindow.onResized(debounced);
-    const unlistenMove = appWindow.onMoved(debounced);
-    return () => {
-      clearTimeout(timer);
-      unlistenResize.then((f) => f());
-      unlistenMove.then((f) => f());
-    };
-  }, []);
+  useWindowState();
 
   // ------------------------------------------- yt-dlp sempre em dia
   // O yt-dlp envelhece rápido: o YouTube muda e o download quebra até sair
