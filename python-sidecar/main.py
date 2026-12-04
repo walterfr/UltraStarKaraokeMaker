@@ -381,6 +381,11 @@ WHISPER_MODEL_BEST = "large-v3"
 # um alinhamento razoável que um estouro de memória no meio da música.
 WHISPER_LARGE_MIN_VRAM_GB = 6.0
 
+# Confiança mínima do idioma por votação para avisar que o idioma escolhido
+# diverge (D3). Medido 04/12 (eval/lang_vote.py, 57 músicas): a votação acertou
+# todas; 56 com confiança >= 0,6 (só Céline Dion 0,39), 45 com >= 0,7.
+LANG_VOTE_WARN_PROB = 0.6
+
 
 def resolve_whisper_model(requested: str, device: str) -> str:
     """
@@ -1245,9 +1250,20 @@ def run_pipeline(
     if transcribe or not has_lyrics:
         console.print("[yellow]Nenhuma letra fornecida: iniciando auto-transcrição pelo áudio com Whisper...[/yellow]")
         debug_log("Auto-transcrição ativada: transcrevendo vocais...")
-        from pipeline.align import transcribe_lyrics
+        from pipeline.align import detect_language_by_vote, transcribe_lyrics
         transcribe_device, transcribe_model = whisper_for(device, whisper_model)
         debug_log(f"Auto-transcrição: Whisper {transcribe_model} em {transcribe_device} (pedido: {whisper_model})")
+        # D3: só avisa; a transcrição segue no idioma escolhido.
+        try:
+            voted = detect_language_by_vote(
+                stems.vocals, language, device=device,
+                whisper_device=transcribe_device, whisper_model_size=transcribe_model,
+            )
+            debug_log(f"Idioma por votação: {voted} (escolhido: {language})")
+            if voted and voted[0] != language and voted[1] >= LANG_VOTE_WARN_PROB:
+                console.print(t("main.lang_mismatch", chosen=language, detected=voted[0], pct=voted[1] * 100))
+        except Exception as exc:
+            debug_log(f"Idioma por votação falhou (ignorado): {exc!r}")
         transcribed_lines = transcribe_lyrics(
             stems.vocals,
             language=language,

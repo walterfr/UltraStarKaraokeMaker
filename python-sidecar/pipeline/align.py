@@ -1656,6 +1656,93 @@ def transcribe_lyrics(
     return lines
 
 
+# Idioma por votação (item D3; ideia do UltraSinger PR #332). O Whisper sem
+# idioma olha só os primeiros 30 s, que numa música costumam ser intro.
+LANG_VOTE_FRAME_S = 0.1
+LANG_VOTE_WINDOW_S = 30.0
+LANG_VOTE_MAX_WINDOWS = 5
+LANG_VOTE_MIN_VOICED_S = 5.0
+LANG_VOTE_SILENCE_DB = -30.0  # quadro com RMS abaixo do p95 - 30 dB é silêncio
+
+
+def voiced_windows(audio: np.ndarray, sr: int = 16000,
+                   max_windows: int | None = LANG_VOTE_MAX_WINDOWS) -> list[np.ndarray]:
+    """
+    Tira os quadros de 100 ms em silêncio do stem de voz, emenda o resto e
+    corta em janelas de 30 s (a última só se tiver 5 s+). Com mais janelas que
+    `max_windows`, pega espaçadas pela música. Menos de 5 s de canto: [].
+    """
+    hop = int(sr * LANG_VOTE_FRAME_S)
+    n = len(audio) // hop
+    if n == 0:
+        return []
+    frames = np.asarray(audio[: n * hop], dtype=np.float32).reshape(n, hop)
+    rms = np.sqrt((frames.astype(np.float64) ** 2).mean(axis=1))
+    ref = float(np.percentile(rms, 95))
+    if ref <= 1e-5:
+        return []
+    voiced = frames[rms >= ref * 10 ** (LANG_VOTE_SILENCE_DB / 20)].reshape(-1)
+    min_len = int(LANG_VOTE_MIN_VOICED_S * sr)
+    if len(voiced) < min_len:
+        return []
+    win = int(LANG_VOTE_WINDOW_S * sr)
+    chunks = [voiced[i:i + win] for i in range(0, len(voiced), win)]
+    if len(chunks) > 1 and len(chunks[-1]) < min_len:
+        chunks.pop()
+    if max_windows and len(chunks) > max_windows:
+        idx = np.linspace(0, len(chunks) - 1, max_windows).round().astype(int)
+        chunks = [chunks[i] for i in idx]
+    return chunks
+
+
+def vote_language(window_probs: list[dict[str, float]]) -> tuple[str, float] | None:
+    """Soma as probabilidades por idioma das janelas: (idioma, média) ou None."""
+    if not window_probs:
+        return None
+    total: dict[str, float] = {}
+    for probs in window_probs:
+        for lang, p in probs.items():
+            total[lang] = total.get(lang, 0.0) + p
+    lang = max(total, key=total.get)
+    return lang, total[lang] / len(window_probs)
+
+
+def window_language_probs(model, chunk: np.ndarray) -> dict[str, float]:
+    """Probabilidade de cada idioma numa janela (só o encoder do Whisper).
+    `model` é o WhisperModel do faster-whisper (`pipeline.model` do whisperx)."""
+    from whisperx.audio import N_SAMPLES, log_mel_spectrogram
+
+    n_mels = model.feat_kwargs.get("feature_size") or 80
+    seg = log_mel_spectrogram(chunk[:N_SAMPLES], n_mels=n_mels,
+                              padding=max(0, N_SAMPLES - len(chunk)))
+    enc = model.encode(seg)
+    return {tok[2:-2]: float(p) for tok, p in model.model.detect_language(enc)[0]}
+
+
+def detect_language_by_vote(
+    vocals_wav: Path,
+    language: str,
+    device: str = "cuda",
+    whisper_model_size: str = "medium",
+    whisper_device: str | None = None,
+) -> tuple[str, float] | None:
+    """
+    Idioma do stem de voz por votação (eval/lang_vote.py, 04/12: 57/57 contra
+    o #LANGUAGE do gold, contra 51/57 nos primeiros 30 s). `language` só vai
+    para o 1º load do modelo (o mesmo cache da transcrição; ver
+    `_get_whisper_model`). None com menos de 5 s de canto.
+    """
+    import whisperx
+
+    whisper_device = whisper_device or device
+    compute_type = "float16" if whisper_device == "cuda" else "int8"
+    windows = voiced_windows(whisperx.load_audio(str(vocals_wav)))
+    if not windows:
+        return None
+    model = _get_whisper_model(whisper_model_size, whisper_device, compute_type, language).model
+    return vote_language([window_language_probs(model, w) for w in windows])
+
+
 def detect_missing_lyrics_gaps(
     word_timings: list[WordTiming],
     vocals_wav: Path,
