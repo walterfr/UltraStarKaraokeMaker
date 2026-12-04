@@ -413,7 +413,16 @@ def gold_lrc_text(gwords: list[dict], jitter_s: float = 0.0, seed: int = 0) -> s
     1ª palavra dela. `jitter_s` desloca cada linha por um valor uniforme em
     [-jitter_s, +jitter_s] (semente fixa: o lote é reprodutível), para simular
     um .lrc da comunidade (LRCLIB), que nunca é exato. Sem jitter é o melhor
-    caso possível do caminho com .lrc."""
+    caso possível do caminho com .lrc.
+
+    Os tempos deslocados são ORDENADOS antes de voltar às linhas (cada linha
+    continua a menos de `jitter_s` do gold: ordenar não aumenta o maior
+    erro). Um .lrc real nunca tem linha fora de ordem (é marcado no tempo,
+    linha a linha); sem isso, ±2 s em linhas a ~1 s uma da outra invertiam
+    linhas, o parse_lrc as reordena pelo tempo e o match_lrc_to_lines casava
+    refrões com a repetição errada, a dezenas de segundos (Alice Deejay: 13
+    de 33 linhas casadas, todas uns 65 s adiante). Medição antiga com
+    inversões: pastas e caches `-j<J>`; ordenada: `-j<J>o`."""
     rng = random.Random(seed)
     first: dict[int, dict] = {}
     for w in gwords:
@@ -421,10 +430,10 @@ def gold_lrc_text(gwords: list[dict], jitter_s: float = 0.0, seed: int = 0) -> s
     by_line: dict[int, list[str]] = defaultdict(list)
     for w in gwords:
         by_line[w["line_index"]].append(w["text"])
-    out = []
-    for li in sorted(first):
-        t = max(0.0, first[li]["start"] + (rng.uniform(-jitter_s, jitter_s) if jitter_s else 0.0))
-        out.append(f"[{int(t // 60):02d}:{t % 60:05.2f}]{' '.join(by_line[li])}")
+    lines = sorted(first)
+    times = sorted(max(0.0, first[li]["start"] + (rng.uniform(-jitter_s, jitter_s) if jitter_s else 0.0))
+                   for li in lines)
+    out = [f"[{int(t // 60):02d}:{t % 60:05.2f}]{' '.join(by_line[li])}" for li, t in zip(lines, times)]
     return "\n".join(out) + "\n"
 
 
@@ -588,7 +597,7 @@ def _app_alignment(stem: Path, cache: Path, gwords: list[dict], language: str,
     `lrc_mode` troca ctc_align.LRC_MODE ("hard"/"soft", item C3) só nesta chamada.
     Os stems ficam fixos: o resgate 4b reusa o lead_vocals.wav do cache e a
     2ª separação do 4c é feita uma vez e guardada em cache/stems_retry."""
-    tag = "app" + (f"_lrc{lrc}" + (f"_j{lrc_jitter:g}" if lrc_jitter else "") if lrc else "")
+    tag = "app" + (f"_lrc{lrc}" + (f"_j{lrc_jitter:g}o" if lrc_jitter else "") if lrc else "")
     if lrc and lrc_mode and lrc_mode != "hard":  # sem sufixo = hard (caches antigos)
         tag += f"_{lrc_mode}"
     tag += "_verify" if verify else ""
@@ -609,7 +618,7 @@ def _app_alignment(stem: Path, cache: Path, gwords: list[dict], language: str,
     lyrics_path.write_text(gold_lyrics_text(gwords), encoding="utf-8")
     synced = None
     if lrc == "gold":
-        synced = cache / f"gold{f'_j{lrc_jitter:g}' if lrc_jitter else ''}.lrc"
+        synced = cache / f"gold{f'_j{lrc_jitter:g}o' if lrc_jitter else ''}.lrc"
         synced.write_text(gold_lrc_text(gwords, lrc_jitter), encoding="utf-8")
 
     real_lead, real_sep, real_mode = app.isolate_lead_vocal, app.separate_vocals, ctc_align.LRC_MODE
@@ -1188,7 +1197,7 @@ def main() -> int:
         args.lrc_mode = ctc_align.LRC_MODE
     results = "results"
     if args.aligner == "app":
-        results += "-app" + (f"-lrc{args.lrc}" + (f"-j{args.lrc_jitter:g}" if args.lrc_jitter else "")
+        results += "-app" + (f"-lrc{args.lrc}" + (f"-j{args.lrc_jitter:g}o" if args.lrc_jitter else "")
                              if args.lrc else "") + (f"-{args.lrc_mode}" if args.lrc and args.lrc_mode != "hard" else "")
         results += "-verify" if args.verify_alignment else ""
     for sub in (results, "cache"):
