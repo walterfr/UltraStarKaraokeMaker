@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { fetch as httpFetch } from "@tauri-apps/plugin-http";
 
 // GET JSON no LRCLIB pelo plugin http do Tauri (sem CORS). O plugin da v2 segue
@@ -125,4 +126,221 @@ export function lrcToPlain(lrc: string): string {
     .map((l) => l.replace(/\[[^\]]*\]/g, "").replace(/<[^>]*>/g, "").trim())
     .filter(Boolean)
     .join("\n");
+}
+
+/// Resultado de findLyrics: o registro escolhido e o que a tela precisa para
+/// montar a mensagem (ver searchLyrics em App.tsx).
+export interface LyricsPick {
+  primary: LrclibTrack | undefined;
+  synced: string | null;
+  plain: string;
+  durationPickNote: string | null;
+  timingFits: boolean;
+  searchFailedStatus: number | null;
+  known: number | null;
+}
+
+/// Escolhe a letra no LRCLIB (/api/get, depois /api/search) e, sem nada, na
+/// NetEase. Extraído de searchLyrics (App.tsx) sem mudar a lógica.
+export async function findLyrics(
+  artist: string,
+  title: string,
+  trackAlbum: string,
+  trackDuration: number | null,
+  lang: string,
+): Promise<LyricsPick> {
+  const wantedAlbum = trackAlbum.trim().toLowerCase();
+  const albumMatches = (r: LrclibTrack): boolean => {
+    if (!wantedAlbum) return true;
+    const ra = (r.albumName ?? "").trim().toLowerCase();
+    return !!ra && (ra === wantedAlbum || ra.includes(wantedAlbum) || wantedAlbum.includes(ra));
+  };
+
+  let resp: { ok: boolean; status: number; data: LrclibTrack | undefined };
+  try {
+    if (wantedAlbum) {
+      resp = await lrclibGet<LrclibTrack>("get", {
+        artist_name: artist.trim(),
+        track_name: title.trim(),
+        album_name: trackAlbum.trim(),
+      });
+      if (!resp.ok && resp.status === 404) {
+        resp = await lrclibGet<LrclibTrack>("get", {
+          artist_name: artist.trim(),
+          track_name: title.trim(),
+        });
+      }
+    } else {
+      resp = await lrclibGet<LrclibTrack>("get", {
+        artist_name: artist.trim(),
+        track_name: title.trim(),
+      });
+    }
+  } catch {
+    resp = { ok: false, status: 503, data: undefined };
+  }
+  // ---------------------------------------------------------------
+  // ESCOLHA DO REGISTRO
+  //
+  // O /api/get devolve UM "melhor palpite". A base é colaborativa e a
+  // mesma música costuma ter dezenas de registros (edit de rádio, versão
+  // de álbum, extendida), então esse palpite pode ser um SEM sincronia -
+  // ou um COM sincronia que é de OUTRA gravação. E se o /api/get falhar
+  // (404 por variação de grafia ou 503 no endpoint de busca exata), ainda
+  // tentamos o /api/search antes de desistir.
+  //
+  // BUG DA PRIMEIRA VERSÃO (03/09/2026): a checagem de duração só rodava
+  // quando o /api/get não trazia sincronia. Se ele trouxesse, o registro
+  // era aceito sem conferir o tamanho - e todo o mecanismo de duração
+  // ficava de fora justamente no caminho mais comum. A duração tem que
+  // decidir QUAL registro, não só servir de plano B.
+  //
+  // Regra: sincronia é FILTRO (um registro sem tempos não acrescenta
+  // nada - o texto puro é igual em todos); a duração ORDENA entre os
+  // sincronizados; e além de MAX_DURATION_DIFF_S não é a mesma gravação,
+  // é outra montagem, cujos tempos atrapalham mais do que ajudam.
+  // ---------------------------------------------------------------
+  const primary = resp.ok ? resp.data : undefined;
+  const known = trackDuration && trackDuration > 0 ? trackDuration : null;
+  const gapOf = (r: LrclibTrack): number | null =>
+    known && r.duration ? Math.abs(r.duration - known) : null;
+
+  let synced: string | null = null;
+  let plain = "";
+  let durationPickNote: string | null = null;
+  // O registro escolhido cabe nesta gravacao? Decide a mensagem no fim.
+  let timingFits = true;
+
+  if (primary) {
+    const primaryGap = gapOf(primary);
+    const primaryUsable =
+      !!primary.syncedLyrics?.trim() &&
+      albumMatches(primary) &&
+      (primaryGap === null || primaryGap <= MAX_DURATION_DIFF_S) &&
+      // Campo `duration` batendo NAO basta - ver lrcLastSungSecond.
+      lrcFitsAudio(primary.syncedLyrics!.trim(), known);
+
+    if (primaryUsable) {
+      synced = primary.syncedLyrics!.trim();
+      if (primaryGap !== null) durationPickNote = String(Math.round(primaryGap));
+    }
+  }
+
+  // Procura quando o palpite não serve: sem sincronia, sincronizado mas
+  // de uma gravação com outra duração, ou quando /api/get falhou.
+  let searchFailedStatus: number | null = !resp.ok && resp.status !== 404 ? resp.status : null;
+  if (!synced) {
+    try {
+      const alt = await lrclibGet<LrclibTrack[]>("search", {
+        artist_name: artist.trim(),
+        track_name: title.trim(),
+      });
+      if (alt.ok && Array.isArray(alt.data)) {
+        searchFailedStatus = null;
+        const wantedArtist = artist.trim().toLowerCase();
+        const wantedTitle = title.trim().toLowerCase();
+
+        let candidates = alt.data.filter((r) => r.syncedLyrics?.trim());
+        const exact = candidates.filter(
+          (r) =>
+            (r.artistName ?? "").toLowerCase() === wantedArtist &&
+            (r.trackName ?? "").toLowerCase() === wantedTitle
+        );
+        if (exact.length) candidates = exact;
+        if (wantedAlbum) {
+          const byAlbum = candidates.filter(albumMatches);
+          if (byAlbum.length) candidates = byAlbum;
+        }
+
+        if (known && candidates.length) {
+          // PRIMEIRO os que realmente CABEM no audio, medidos pelos
+          // tempos de DENTRO do arquivo. Entre eles, o que termina mais
+          // perto do fim da musica - e o que cobre a gravacao inteira.
+          const fitting = candidates.filter((r) =>
+            lrcFitsAudio(r.syncedLyrics!.trim(), known)
+          );
+          if (fitting.length) {
+            const byEnd = fitting
+              .map((r) => ({
+                r,
+                d: Math.abs((lrcLastSungSecond(r.syncedLyrics!.trim()) ?? 0) - known),
+              }))
+              .sort((a, b) => a.d - b.d);
+            synced = byEnd[0].r.syncedLyrics!.trim();
+            plain = byEnd[0].r.plainLyrics?.trim() || "";
+          } else {
+            // Nenhum cabe. Nao somos nos que decidimos jogar fora - o
+            // sidecar ainda faz essa checagem, e agora o usuario e
+            // avisado ANTES de gerar. Melhor o menos ruim do que nada.
+            const scored = candidates
+              .map((r) => ({ r, d: Math.abs((r.duration ?? 0) - known) }))
+              .sort((a, b) => a.d - b.d);
+            if (scored[0].d <= MAX_DURATION_DIFF_S) {
+              synced = scored[0].r.syncedLyrics!.trim();
+              plain = scored[0].r.plainLyrics?.trim() || "";
+              durationPickNote = String(Math.round(scored[0].d));
+              timingFits = false;
+            }
+          }
+        } else if (candidates.length) {
+          // Sem duração conhecida (o usuário não usou "Buscar dados do
+          // vídeo"): melhor um sincronizado qualquer que nenhum.
+          synced = candidates[0].syncedLyrics!.trim();
+          plain = candidates[0].plainLyrics?.trim() || "";
+        }
+
+        if (!plain) {
+          const firstPlain = alt.data.find((r) => r.plainLyrics?.trim());
+          if (firstPlain?.plainLyrics) {
+            plain = firstPlain.plainLyrics.trim();
+          }
+        }
+      } else if (!alt.ok && alt.status !== 404) {
+        searchFailedStatus = alt.status;
+      }
+    } catch {
+      // Busca alternativa é bônus: falhar nela nunca pode derrubar a
+      // consulta principal, que já tinha dado certo.
+    }
+  }
+
+  // Texto puro: do registro escolhido, senão do palpite, senão derivado
+  // do .lrc. Sempre há letra para o usuário revisar, mesmo sem tempos.
+  plain =
+    plain ||
+    primary?.plainLyrics?.trim() ||
+    (synced ? lrcToPlain(synced) : "");
+
+  // Se o LRCLIB não retornou letra (404, sem sincronia, erro HTTP 502/503 ou timeout),
+  // tenta NetEase Cloud Music como fallback:
+  if (!plain && !synced) {
+    try {
+      const ne = await invoke<{
+        ok: boolean;
+        trackName?: string;
+        artistName?: string;
+        duration?: number;
+        syncedLyrics?: string;
+        plainLyrics?: string;
+      }>("fetch_netease_lyrics", {
+        artist: artist.trim(),
+        title: title.trim(),
+        lang,
+      });
+      if (ne && ne.ok && (ne.syncedLyrics || ne.plainLyrics)) {
+        synced = ne.syncedLyrics?.trim() || null;
+        plain = ne.plainLyrics?.trim() || (synced ? lrcToPlain(synced) : "");
+        if (known && ne.duration) {
+          const gap = Math.abs(ne.duration - known);
+          if (gap <= MAX_DURATION_DIFF_S) {
+            durationPickNote = String(Math.round(gap));
+          }
+        }
+      }
+    } catch {
+      // Falha na NetEase é silenciosa: cai na checagem de erro abaixo
+    }
+  }
+
+  return { primary, synced, plain, durationPickNote, timingFits, searchFailedStatus, known };
 }
