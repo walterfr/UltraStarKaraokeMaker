@@ -43,6 +43,7 @@ import { LANGUAGES, languageName, NON_LATIN_LANGS, ROMANIZABLE_LANGS } from "./a
 import LogoMark from "./app/LogoMark";
 import AboutDialog from "./app/AboutDialog";
 import LibraryDialog from "./app/LibraryDialog";
+import AssetPanel from "./app/AssetPanel";
 const appWindow = "__TAURI_INTERNALS__" in window ? getCurrentWindow() : null;
 
 // USKMaker - tela principal.
@@ -1284,42 +1285,15 @@ function App() {
   // Painel de análise do pacote escolhido: sugere baixar capa/fundo/vídeo que
   // faltam, e (só para pacotes nossos, com song_data.json) abre o editor de notas.
   if (analysis) {
-    const missing = [
-      !analysis.hasCover && t("assetCover"),
-      !analysis.hasBg && t("assetBg"),
-      !analysis.hasVideo && t("assetVideo"),
-    ].filter(Boolean) as string[];
     return (
-      <div className="asset-panel">
-        <h2>{analysis.artist || "—"} — {analysis.title || "—"}</h2>
-        <p className="subtitle">
-          {analysis.source === "txt" ? t("reviewThirdParty") : t("reviewOurs")}
-        </p>
-        <ul className="asset-list">
-          <li className={analysis.hasCover ? "have" : "miss"}>{analysis.hasCover ? "✓" : "○"} {t("assetCover")}</li>
-          <li className={analysis.hasBg ? "have" : "miss"}>{analysis.hasBg ? "✓" : "○"} {t("assetBg")}</li>
-          <li className={analysis.hasVideo ? "have" : "miss"}>{analysis.hasVideo ? "✓" : "○"} {t("assetVideo")}</li>
-        </ul>
-        {assetMsg && <p className="field-hint">{assetMsg}</p>}
-        <div className="asset-actions">
-          {missing.length > 0 && (
-            <button className="submit-button compact" onClick={downloadMissingAssets} disabled={fetchingAssets}>
-              {fetchingAssets ? t("assetDownloading") : t("assetDownloadMissing", { list: missing.join(", ") })}
-            </button>
-          )}
-          {analysis.source === "ours" && (
-            <button className="secondary" onClick={() => { setReviewDir(analysis.dir); setAnalysis(null); }}>
-              {t("assetEditNotes")}
-            </button>
-          )}
-          <button className="secondary" onClick={() => invoke("open_folder", { path: analysis.dir, lang })}>
-            {t("resultOpenFolder")}
-          </button>
-          <button className="secondary" onClick={() => { setAnalysis(null); setAssetMsg(null); }}>
-            {t("aboutClose")}
-          </button>
-        </div>
-      </div>
+      <AssetPanel
+        analysis={analysis}
+        assetMsg={assetMsg}
+        fetchingAssets={fetchingAssets}
+        onDownloadMissing={downloadMissingAssets}
+        onEditNotes={() => { setReviewDir(analysis.dir); setAnalysis(null); }}
+        onClose={() => { setAnalysis(null); setAssetMsg(null); }}
+      />
     );
   }
 

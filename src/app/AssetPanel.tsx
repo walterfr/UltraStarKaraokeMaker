@@ -1,0 +1,60 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useI18n } from "../i18n";
+import type { PackageAnalysis } from "./types";
+
+// Painel de análise do pacote escolhido: sugere baixar capa/fundo/vídeo que
+// faltam, e (só para pacotes nossos, com song_data.json) abre o editor de notas.
+export default function AssetPanel({
+  analysis,
+  assetMsg,
+  fetchingAssets,
+  onDownloadMissing,
+  onEditNotes,
+  onClose,
+}: {
+  analysis: PackageAnalysis & { dir: string };
+  assetMsg: string | null;
+  fetchingAssets: boolean;
+  onDownloadMissing: () => void;
+  onEditNotes: () => void;
+  onClose: () => void;
+}) {
+  const { t, lang } = useI18n();
+  const missing = [
+    !analysis.hasCover && t("assetCover"),
+    !analysis.hasBg && t("assetBg"),
+    !analysis.hasVideo && t("assetVideo"),
+  ].filter(Boolean) as string[];
+  return (
+    <div className="asset-panel">
+      <h2>{analysis.artist || "—"} — {analysis.title || "—"}</h2>
+      <p className="subtitle">
+        {analysis.source === "txt" ? t("reviewThirdParty") : t("reviewOurs")}
+      </p>
+      <ul className="asset-list">
+        <li className={analysis.hasCover ? "have" : "miss"}>{analysis.hasCover ? "✓" : "○"} {t("assetCover")}</li>
+        <li className={analysis.hasBg ? "have" : "miss"}>{analysis.hasBg ? "✓" : "○"} {t("assetBg")}</li>
+        <li className={analysis.hasVideo ? "have" : "miss"}>{analysis.hasVideo ? "✓" : "○"} {t("assetVideo")}</li>
+      </ul>
+      {assetMsg && <p className="field-hint">{assetMsg}</p>}
+      <div className="asset-actions">
+        {missing.length > 0 && (
+          <button className="submit-button compact" onClick={onDownloadMissing} disabled={fetchingAssets}>
+            {fetchingAssets ? t("assetDownloading") : t("assetDownloadMissing", { list: missing.join(", ") })}
+          </button>
+        )}
+        {analysis.source === "ours" && (
+          <button className="secondary" onClick={onEditNotes}>
+            {t("assetEditNotes")}
+          </button>
+        )}
+        <button className="secondary" onClick={() => invoke("open_folder", { path: analysis.dir, lang })}>
+          {t("resultOpenFolder")}
+        </button>
+        <button className="secondary" onClick={onClose}>
+          {t("aboutClose")}
+        </button>
+      </div>
+    </div>
+  );
+}
