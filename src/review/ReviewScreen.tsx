@@ -34,7 +34,7 @@ import {
   splitNote,
   type NoteClip,
 } from "./noteEdit";
-import { BufferPlayer, ReviewAudio } from "./bufferPlayer";
+import { BufferPlayer, ReviewAudio, audioMimeType } from "./bufferPlayer";
 import {
   approvedSettledForRows,
   approvedTimesForRows,
@@ -43,6 +43,50 @@ import {
   parseApprovedMeta,
   parseTimeInput,
 } from "./lrcTiming";
+import {
+  type USNote,
+  type USSong,
+  type ReviewData,
+  type SaveResult,
+  beatDuration,
+  beatToSec,
+  type Verse,
+  deriveVerses,
+} from "./songTypes";
+import {
+  SOURCE_COLORS,
+  DEFAULT_NOTE_COLOR,
+  LOW_CONFIDENCE_COLOR,
+  isLowConfidenceAnchor,
+  isSuspectNote,
+  isPitchOutlier,
+} from "./noteFlags";
+import {
+  computePeaks,
+  RULER_H,
+  WAVE_H,
+  NOTE_EDGE_PX,
+  MIN_PX_PER_SEC,
+  MAX_PX_PER_SEC,
+  computePitchScale,
+  type DragMode,
+} from "./timeline";
+import {
+  pitchName,
+  ALL_MUSICAL_KEYS,
+  extractKeyFromTags,
+  detectKeyFromNotes,
+  quantizePitchToKey,
+} from "./musicKey";
+import {
+  KEYS_VOLUME_KEY,
+  readMidiAuto,
+  storeMidiAuto,
+  CLICK_VOLUME_KEY,
+  readStoredVolume,
+  storeVolume,
+} from "./reviewPrefs";
+import VolumeControl from "./VolumeControl";
 
 // USKMaker - Fase 4: tela de revisão manual do alinhamento (estilo Yass).
 //
@@ -65,139 +109,6 @@ import {
 // - Undo/redo por snapshot JSON da música inteira (barato: poucas centenas
 //   de notas) - um snapshot por gesto (drag inteiro = 1 undo, não 1 por px).
 
-interface USNote {
-  start_beat: number;
-  duration_beats: number;
-  pitch: number;
-  text: string;
-  note_type: string; // ":" normal | "*" golden | "F" freestyle
-  // Proveniência do timing (align.py): "anchor" | "fuzzy" | "realign" |
-  // "lrc" | "interpolated" | "ctc" | "ctc_low". Ausente em pacotes gerados
-  // antes desse campo existir.
-  source?: string | null;
-  // Confiança fonética medida (WordTiming.score em align.py), herdada da
-  // palavra de origem. Ausente em pacotes gerados antes desse campo existir.
-  score?: number | null;
-}
-
-// Cor de preenchimento por proveniência do timing - o olho do revisor deve
-// ir direto para o laranja ("interpolated" = timestamp estimado, não medido
-// no áudio). Golden/freestyle têm prioridade sobre a proveniência (são
-// informação de jogo, não de confiança).
-const SOURCE_COLORS: Record<string, string> = {
-  anchor: "#3d6fd6", // medido: match exato com a transcrição
-  fuzzy: "#2f9e8f", // medido: match aproximado de grafia
-  realign: "#7a5cd6", // medido: 2º passe de forced alignment na janela
-  lrc: "#c05a9e", // semi-medido: início de linha da letra sincronizada (LRCLIB)
-  interpolated: "#d6802f", // ESTIMADO: interpolação entre vizinhas - revisar!
-  ctc: "#3d6fd6", // medido: letra inteira alinhada de uma vez (ctc_align.py)
-  confirmed: "#3fa34d", // conferida pelo usuário na revisão (tecla K): deixa de ser suspeita
-  // "ctc_low" não tem cor própria: é o vermelho de LOW_CONFIDENCE_COLOR (ver
-  // isLowConfidenceAnchor) - mesma falha, "medido mas suspeito".
-};
-const DEFAULT_NOTE_COLOR = "#3d6fd6";
-
-// Nota MEDIDA (source != interpolated) mas com score fonético baixo - um
-// match que existe, mas é suspeito (ex.: casou com o evento acústico
-// errado quando vocal de apoio sobrepõe o lead). Cor própria: "nunca medido"
-// (laranja, acima) e "medido mas suspeito" (aqui) são falhas diferentes -
-// vale a pena o revisor distinguir uma da outra.
-const LOW_CONFIDENCE_COLOR = "#d64f4f";
-// Conservador de propósito: o próprio align.py documenta que vogais
-// cantadas esticadas/vibrato derrubam o score do whisperx mesmo quando o
-// timing está correto (score 0.00-0.35 é normal ali). Um threshold baixo
-// mira abaixo do "normal-mas-correto" e ainda assim pega mais casos da
-// região corrompida do que teria visibilidade nenhuma.
-const LOW_SCORE_ANCHOR_THRESHOLD = 0.15;
-
-function isLowConfidenceAnchor(n: USNote): boolean {
-  if (n.note_type === "F") return false; // já sinalizado por outro caminho (freestyle)
-  if (n.source == null || n.source === "interpolated" || n.source === "confirmed") return false; // "interpolated" já tem cor; "confirmed" o usuário conferiu
-  // Alinhamento CTC: a confiança é julgada por LINHA no sidecar (ctc_align.
-  // LOW_LINE_SCORE) - o score por palavra dele não é o score fonético do
-  // whisperx, e o limiar acima marcaria nota boa demais.
-  if (n.source === "ctc_low") return true;
-  if (n.source === "ctc") return false;
-  return typeof n.score === "number" && n.score < LOW_SCORE_ANCHOR_THRESHOLD;
-}
-
-// Nota desenhada em vermelho/laranja: timing incerto. É o critério das
-// "linhas suspeitas" da toolbar (suspectLines.ts).
-function isSuspectNote(n: USNote): boolean {
-  return n.note_type !== "F" && (isLowConfidenceAnchor(n) || n.source === "interpolated");
-}
-
-// Salto de pitch isolado que NÃO é múltiplo de oitava (issue #7): o
-// extrator de pitch (SwiftF0) às vezes trava com alta confiança na
-// harmonia de apoio em vez da voz principal - descoberto medindo contra
-// charts de referência (ex.: harmonia uma quinta/7 semitons acima). Nenhum
-// sinal barato (variância dentro da nota, cobertura, confiança média)
-// discriminou isso de forma confiável pra corrigir automaticamente sem
-// gastar GPU em toda música (medido: 3 sinais testados, nenhum funcionou -
-// ver issue #7). `snap_octave_outliers` (build_song.py) já corrige saltos
-// de OITAVA (12/24 semitons); isto pega o que sobra - mesmo padrão
-// (comparar com as DUAS vizinhas imediatas), só que sinalizando pro
-// usuário revisar em vez de tentar adivinhar a correção.
-const PITCH_JUMP_THRESHOLD = 5; // semitons - o caso real medido é 7 (quinta)
-const PITCH_NEIGHBOR_AGREE_THRESHOLD = 3; // vizinhas têm que concordar entre si
-
-function isPitchOutlier(notes: USNote[], i: number): boolean {
-  if (i <= 0 || i >= notes.length - 1) return false;
-  const n = notes[i];
-  if (n.note_type === "F") return false; // freestyle não tem pitch significativo
-  const prev = notes[i - 1];
-  const next = notes[i + 1];
-  if (prev.note_type === "F" || next.note_type === "F") return false;
-  const devPrev = Math.abs(n.pitch - prev.pitch);
-  const devNext = Math.abs(n.pitch - next.pitch);
-  const neighborsAgree = Math.abs(prev.pitch - next.pitch) <= PITCH_NEIGHBOR_AGREE_THRESHOLD;
-  return devPrev >= PITCH_JUMP_THRESHOLD && devNext >= PITCH_JUMP_THRESHOLD && neighborsAgree;
-}
-
-interface USSong {
-  title: string;
-  artist: string;
-  mp3_filename: string;
-  bpm: number;
-  gap_ms: number;
-  version: string;
-  genre: string | null;
-  year: number | null;
-  language: string | null;
-  cover_filename: string | null;
-  video_filename: string | null;
-  background_filename: string | null;
-  audio_url?: string | null;
-  video_url?: string | null;
-  cover_url?: string | null;
-  video_gap?: number | null;
-  preview_start?: number | null;
-  medley_start_beat?: number | null;
-  medley_end_beat?: number | null;
-  vocals_filename?: string | null;
-  instrumental_filename?: string | null;
-  tags?: string | null;
-  creator: string;
-  notes: USNote[];
-  phrase_breaks_after_index: number[];
-}
-
-interface ReviewData {
-  song: USSong;
-  audioPath: string | null;
-  vocalsPath: string | null;
-  outDir: string;
-  /** Raw _synced_lyrics.lrc of the package, when the package still has one. */
-  syncedLyrics: string | null;
-  /** Link this package was generated from, when it can still be recovered. */
-  sourceUrl: string | null;
-}
-
-interface SaveResult {
-  txtPath: string;
-  warnings: string[];
-}
-
 interface Props {
   outDir: string;
   onClose: () => void;
@@ -211,307 +122,6 @@ interface Props {
     title: string;
     sourceUrl: string | null;
   }) => void;
-}
-
-// ---- conversões beat <-> segundos (fórmula oficial do UltraStar:
-// tempo_real = gap + beat * 60 / (BPM * 4); o jogo multiplica o BPM da tag
-// por 4 internamente) ----
-function beatDuration(song: USSong): number {
-  return 60 / (song.bpm * 4);
-}
-function beatToSec(song: USSong, beat: number): number {
-  return song.gap_ms / 1000 + beat * beatDuration(song);
-}
-/** Reduz um AudioBuffer a `buckets` picos (máximo absoluto por janela). */
-function computePeaks(buffer: AudioBuffer, buckets: number): Float32Array {
-  const data = buffer.getChannelData(0);
-  const peaks = new Float32Array(buckets);
-  const samplesPerBucket = Math.max(1, Math.floor(data.length / buckets));
-  for (let b = 0; b < buckets; b++) {
-    let max = 0;
-    const start = b * samplesPerBucket;
-    const end = Math.min(data.length, start + samplesPerBucket);
-    for (let i = start; i < end; i++) {
-      const v = Math.abs(data[i]);
-      if (v > max) max = v;
-    }
-    peaks[b] = max;
-  }
-  return peaks;
-}
-
-// Layout vertical do canvas (px, coordenadas lógicas pré-devicePixelRatio)
-const RULER_H = 24;
-const WAVE_H = 72;
-const NOTE_EDGE_PX = 6; // zona de "pegar a borda" para redimensionar
-const MIN_PX_PER_SEC = 8;
-const MAX_PX_PER_SEC = 800;
-
-interface PitchScale {
-  laneTop: number;
-  laneH: number;
-  pMin: number;
-  pMax: number;
-  semitoneH: number;
-  yOfPitch: (p: number) => number;
-}
-
-function computePitchScale(notes: USNote[], canvasH: number): PitchScale {
-  const laneTop = RULER_H + WAVE_H + 6;
-  const laneH = canvasH - laneTop - 4;
-  let pMin = Infinity;
-  let pMax = -Infinity;
-  for (const n of notes) {
-    if (n.pitch < pMin) pMin = n.pitch;
-    if (n.pitch > pMax) pMax = n.pitch;
-  }
-  if (!isFinite(pMin)) {
-    pMin = 0;
-    pMax = 12;
-  }
-  pMin -= 2;
-  pMax += 2;
-  if (pMax - pMin < 12) pMax = pMin + 12;
-  const semitoneH = laneH / (pMax - pMin + 1);
-  return {
-    laneTop,
-    laneH,
-    pMin,
-    pMax,
-    semitoneH,
-    yOfPitch: (p: number) => laneTop + (pMax - p) * semitoneH,
-  };
-}
-
-// Pitch do UltraStar é relativo ao C4 (dó central): pitch 0 = C4 = MIDI 60.
-const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-function pitchName(pitch: number): string {
-  const midi = pitch + 60;
-  const name = NOTE_NAMES[((midi % 12) + 12) % 12];
-  const octave = Math.floor(midi / 12) - 1;
-  return `${name}${octave}`;
-}
-
-const MAJOR_SCALE_SEMITONES = [0, 2, 4, 5, 7, 9, 11];
-const MINOR_SCALE_SEMITONES = [0, 2, 3, 5, 7, 8, 10];
-const KRUMHANSL_MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
-const KRUMHANSL_MINOR = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
-
-const ALL_MUSICAL_KEYS: string[] = [
-  ...NOTE_NAMES.map((n) => `${n} major`),
-  ...NOTE_NAMES.map((n) => `${n} minor`),
-];
-
-function extractKeyFromTags(tags?: string | null): string | null {
-  if (!tags) return null;
-  const m = tags.match(/key:\s*([A-G]#?\s+(?:major|minor))/i);
-  if (!m) return null;
-  const parts = m[1].trim().split(/\s+/);
-  return `${parts[0].toUpperCase()} ${parts[1].toLowerCase()}`;
-}
-
-function pearson12(a: number[], b: number[]): number {
-  const meanA = a.reduce((s, v) => s + v, 0) / 12;
-  const meanB = b.reduce((s, v) => s + v, 0) / 12;
-  let num = 0;
-  let denA = 0;
-  let denB = 0;
-  for (let i = 0; i < 12; i++) {
-    const da = a[i] - meanA;
-    const db = b[i] - meanB;
-    num += da * db;
-    denA += da * da;
-    denB += db * db;
-  }
-  const den = Math.sqrt(denA * denB);
-  return den > 1e-9 ? num / den : -2;
-}
-
-function detectKeyFromNotes(notes: USNote[]): string {
-  const hist = new Array(12).fill(0);
-  for (const n of notes) {
-    if (n.note_type === "F") continue;
-    const pc = ((n.pitch % 12) + 12) % 12;
-    hist[pc] += Math.max(1, n.duration_beats);
-  }
-  const total = hist.reduce((s, v) => s + v, 0);
-  if (total <= 0) return "C major";
-
-  let bestCorr = -2;
-  let bestKey = "C major";
-  for (let shift = 0; shift < 12; shift++) {
-    const maj = KRUMHANSL_MAJOR.map((_, i) => KRUMHANSL_MAJOR[((i - shift) % 12 + 12) % 12]);
-    const min = KRUMHANSL_MINOR.map((_, i) => KRUMHANSL_MINOR[((i - shift) % 12 + 12) % 12]);
-    const cMaj = pearson12(hist, maj);
-    if (cMaj > bestCorr) {
-      bestCorr = cMaj;
-      bestKey = `${NOTE_NAMES[shift]} major`;
-    }
-    const cMin = pearson12(hist, min);
-    if (cMin > bestCorr) {
-      bestCorr = cMin;
-      bestKey = `${NOTE_NAMES[shift]} minor`;
-    }
-  }
-  return bestKey;
-}
-
-function quantizePitchToKey(pitch: number, keyStr: string, neighborPitch: number | null): number {
-  const parts = keyStr.trim().split(/\s+/);
-  if (parts.length < 2) return pitch;
-  const rootIdx = NOTE_NAMES.indexOf(parts[0].toUpperCase());
-  const mode = parts[1].toLowerCase();
-  if (rootIdx < 0 || (mode !== "major" && mode !== "minor")) return pitch;
-
-  const scale = mode === "major" ? MAJOR_SCALE_SEMITONES : MINOR_SCALE_SEMITONES;
-  const allowed = new Set(scale.map((iv) => (rootIdx + iv) % 12));
-  const pc = ((pitch % 12) + 12) % 12;
-  if (allowed.has(pc)) return pitch;
-
-  const cands = [pitch - 1, pitch + 1].filter((c) => allowed.has(((c % 12) + 12) % 12));
-  if (cands.length === 0) return pitch;
-  if (cands.length === 1 || neighborPitch === null) return cands[0];
-  return Math.abs(cands[0] - neighborPitch) <= Math.abs(cands[1] - neighborPitch)
-    ? cands[0]
-    : cands[1];
-}
-
-// Um "verso" = trecho entre quebras de frase; alimenta o painel lateral de
-// navegação (clicar num verso pula a viewport e seleciona a 1ª nota dele).
-interface Verse {
-  firstNote: number;
-  text: string;
-  time: number; // segundos do início do verso
-}
-
-function deriveVerses(song: USSong, noTextFallback: string): Verse[] {
-  const breaks = new Set(song.phrase_breaks_after_index);
-  const verses: Verse[] = [];
-  let start = 0;
-  for (let i = 0; i < song.notes.length; i++) {
-    if (breaks.has(i) || i === song.notes.length - 1) {
-      const text = song.notes
-        .slice(start, i + 1)
-        .map((n) => n.text.replace(/~/g, ""))
-        .join("")
-        .replace(/\s+/g, " ")
-        .trim();
-      verses.push({
-        firstNote: start,
-        text: text || noTextFallback,
-        time: beatToSec(song, song.notes[start].start_beat),
-      });
-      start = i + 1;
-    }
-  }
-  return verses;
-}
-
-type DragMode =
-  | { kind: "none" }
-  | { kind: "seek" }
-  | { kind: "pan"; startX: number; viewStart0: number }
-  | { kind: "move"; noteIdx: number; startX: number; startY: number; beat0: number; pitch0: number; lastPitch?: number }
-  | { kind: "resize"; noteIdx: number; startX: number; dur0: number }
-  // Move em BLOCO: várias notas selecionadas, todas somam o MESMO delta de
-  // tempo/pitch (não recalcula posição relativa entre elas) - 1 undo pro
-  // gesto inteiro (issue #11, pedido de usuário: música com trecho inteiro
-  // deslocado, sem jeito de mover tudo de uma vez).
-  | { kind: "moveGroup"; noteIdxs: number[]; startX: number; startY: number; beats0: number[]; pitches0: number[]; lastDPitch?: number }
-  // Retângulo de seleção (Shift+arraste no fundo do piano roll).
-  | { kind: "rubberband"; startX: number; startY: number; curX: number; curY: number };
-
-// Volumes da Revisão (0-100), lembrados entre sessões. localStorage pode
-// faltar ou falhar (WebView restrito): aí vale o padrão.
-const KEYS_VOLUME_KEY = "uskmaker-review-keys-volume";
-// conexão automática do teclado MIDI (Windows): ligada até o usuário desligar no botão
-const MIDI_AUTO_KEY = "uskmaker-review-midi-auto";
-function readMidiAuto(): boolean {
-  try {
-    return localStorage.getItem(MIDI_AUTO_KEY) !== "0";
-  } catch {
-    return true;
-  }
-}
-function storeMidiAuto(on: boolean): void {
-  try {
-    localStorage.setItem(MIDI_AUTO_KEY, on ? "1" : "0");
-  } catch {
-    /* sem armazenamento: só não lembra */
-  }
-}
-const CLICK_VOLUME_KEY = "uskmaker-review-click-volume";
-function readStoredVolume(key: string, fallback: number): number {
-  try {
-    const v = Number(localStorage.getItem(key));
-    return localStorage.getItem(key) !== null && isFinite(v) ? Math.min(100, Math.max(0, v)) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-function storeVolume(key: string, v: number): void {
-  try {
-    localStorage.setItem(key, String(v));
-  } catch {
-    /* sem armazenamento: só não lembra */
-  }
-}
-
-/**
- * Controle de volume da barra: ícone (clique = mudo / volta ao volume
- * anterior), nome e slider. 0 = desligado. Solta o foco ao largar o slider,
- * senão Espaço e os atalhos ficariam presos nele (o teclado ignora INPUT).
- */
-function VolumeControl(props: {
-  label: string;
-  icon: string;
-  title: string;
-  muteTitle: string;
-  value: number;
-  onChange: (v: number) => void;
-  onToggle?: () => void;
-  accent: string;
-}) {
-  const { label, icon, title, muteTitle, value, onChange, onToggle, accent } = props;
-  const lastRef = useRef(value > 0 ? value : 70);
-  if (value > 0) lastRef.current = value;
-  const on = value > 0;
-  return (
-    <span
-      className={`vol-control${on ? " on" : ""}`}
-      title={title}
-      style={{ "--vol-accent": accent } as React.CSSProperties}
-    >
-      <button
-        type="button"
-        className="vol-mute"
-        title={muteTitle}
-        aria-pressed={on}
-        onClick={() => (onToggle ? onToggle() : onChange(on ? 0 : lastRef.current))}
-      >
-        {on ? icon : "🔇"}
-      </button>
-      <span className="vol-label">{label}</span>
-      <input
-        type="range"
-        min={0}
-        max={100}
-        step={5}
-        value={value}
-        aria-label={label}
-        onChange={(e) => onChange(Number(e.target.value))}
-        onPointerUp={(e) => e.currentTarget.blur()}
-      />
-      <span className="vol-value">{value}</span>
-    </span>
-  );
-}
-
-/** MIME do áudio do pacote, para a blob: URL do player (ogg/mp3/wav/m4a). */
-function audioMimeType(path: string): string {
-  const ext = path.split(".").pop()?.toLowerCase() ?? "";
-  const types: Record<string, string> = { ogg: "audio/ogg", mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", flac: "audio/flac" };
-  return types[ext] ?? "audio/mpeg";
 }
 
 export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
