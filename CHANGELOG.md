@@ -9,11 +9,18 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 ### Alterado
 
 - **Modo verificação ligado por padrão (C7):** o Whisper passa a conferir o início de cada linha em toda música, o que melhora a marca de linhas suspeitas na Revisão (encontra cerca de 80% das linhas erradas, contra 66%). Liga sozinho só quando o app usa a GPU (custa cerca de 20 s a mais por música; na CPU seriam minutos); dá para ligar ou desligar na caixa "Modo verificação" ou com `--verify-alignment` / `--no-verify-alignment` na CLI.
+- **Fusão por linha com o Whisper (C1):** quando o Whisper já rodou (arbitragem ou modo verificação), uma sequência de linhas em que o CTC alinhou palavra em cima de silêncio e começa a mais de 1 s do Whisper passa a usar os tempos do Whisper, sem sair da ordem das linhas vizinhas. Simulado nas 55 músicas do seed-set com o modo verificação: `w_1s` 0,878 → 0,882, 2 músicas melhoram mais de 0,05 e nenhuma piora.
 
 ### Adicionado
 
 - **Âncora manual na Revisão (C6):** selecione uma nota, toque a música até o ponto em que aquela linha começa de verdade e aperte "Ancorar início aqui" (atalho `H`); a linha mostra a âncora (⚓) na lista de versos. Com 1, 2 ou 3 âncoras em volta de um trecho fora do lugar, "Realinhar com âncoras" refaz o alinhamento CTC só ali, cada âncora como fronteira de bloco (a mesma maquinaria do `.lrc` aprovado), e regera as notas do trecho (sílabas, melisma, pitch) como na geração. Linhas antes da 1ª âncora e depois da linha da última não mudam, nem as edições já feitas nelas (só a cauda de uma nota da linha anterior que passe da 1ª âncora é encurtada); âncora que cairia antes de uma nota da linha anterior começar, ou em cima da linha seguinte, é recusada com o motivo. A 1ª palavra de cada linha ancorada sai verde ("conferida"). Não separa a voz de novo: usa o stem vocal de `_work`, o `[VOC]` do pacote ou, sem eles, o áudio do pacote (menos preciso). O resultado é uma edição comum: `Ctrl+Z` desfaz e só vai pro disco ao salvar.
   - Simulado nos caches do seed-set (55 músicas, emissões guardadas, CPU; `eval/anchor_sim.py`): ancorando a 1ª linha a mais de 1 s do gold e a próxima linha boa, nas 66 linhas entre as âncoras (39 músicas) o erro mediano de início cai de 1,07 s para 0,09 s; linhas a mais de 1 s do gold, 53% → 14%; 34 melhoram e 2 pioram mais de 0,3 s (as duas já erravam mais de 6 s).
+- **Aviso de refrão que falta na letra (C5):** quando há um trecho longo com voz sem nenhuma palavra da letra e um par de linhas da letra encaixa ali, o log da geração avisa o minuto e as linhas, pedindo para escrever a repetição por extenso. Só avisa, não muda o alinhamento. Simulado: acusa 53–65% das letras com o refrão omitido, com 7% de alarme falso em letras completas.
+- **`.lrc` com folga (C3, desligado por padrão):** modo em que cada linha do `.lrc` vira âncora com tolerância de 1 s num único alinhamento global, em vez de cortar a música em blocos no horário exato. Fica atrás de `LRC_MODE` até a medição do app inteiro.
+
+### Corrigido
+
+- **Resgate que espremia a letra inteira num trecho:** quando a voz principal isolada sai quase muda, o realinhamento do Whisper sem nenhuma âncora podia vencer o resgate e a arbitragem por ter "zero palavras interpoladas" (Blood On The Dance Floor com o Roformer: `w_1s` 0,74 → 0,02). Com menos de 5% de palavras ancoradas, as realinhadas agora contam como não medidas. Nos caches do Demucs de produção nenhuma música muda.
 
 ## [2.11.0] - 2026-12-02
 

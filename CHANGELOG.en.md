@@ -9,11 +9,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - **Verification mode on by default (C7):** Whisper now checks where each line starts in every song, which improves the suspicious-line mark in the Review (finds about 80% of the wrong lines, versus 66%). It turns itself on only when the app runs on the GPU (about 20 s more per song; minutes on the CPU); turn it on or off with the "Verification mode" checkbox or `--verify-alignment` / `--no-verify-alignment` in the CLI.
+- **Line fusion with Whisper (C1):** when Whisper has already run (arbitration or verification mode), a run of lines where CTC placed a word on silence and starts more than 1 s away from Whisper now takes Whisper's timings, keeping the order of the neighbouring lines. Simulated on the 55 seed-set songs with verification mode: `w_1s` 0.878 → 0.882, 2 songs improve by more than 0.05 and none gets worse.
 
 ### Added
 
 - **Manual anchor in the Review (C6):** select a note, play the song up to where that line really starts and press "Anchor start here" (shortcut `H`); the line shows the anchor (⚓) in the verse list. With 1, 2 or 3 anchors around a misplaced section, "Realign with anchors" redoes the CTC alignment only there, each anchor as a block boundary (the same machinery as an approved `.lrc`), and rebuilds that section's notes (syllables, melisma, pitch) as the generation does. Lines before the 1st anchor and after the last anchor's line do not change, nor do the edits already made to them (only the tail of a previous-line note running past the 1st anchor is shortened); an anchor before the start of a previous-line note, or on top of the next line, is refused with the reason. The 1st word of each anchored line turns green ("checked"). The vocals are not separated again: it uses the vocal stem in `_work`, the package's `[VOC]` or, without them, the package audio (less precise). The result is a normal edit: `Ctrl+Z` undoes it and it only reaches the disk when you save.
   - Simulated on the seed-set caches (55 songs, stored emissions, CPU; `eval/anchor_sim.py`): anchoring the 1st line more than 1 s off the gold and the next good line, over the 66 lines between the anchors (39 songs) the median start error drops from 1.07 s to 0.09 s; lines more than 1 s off the gold, 53% → 14%; 34 improve and 2 get worse by more than 0.3 s (both were already more than 6 s off).
+- **Missing chorus warning (C5):** when a long stretch with voice has no lyric word and a pair of lyric lines fits there, the generation log warns the minute and the lines and asks you to write the repetition out. It only warns; the alignment does not change. Simulated: flags 53–65% of the lyrics with the chorus left out, with 7% false alarms on complete lyrics.
+- **`.lrc` with slack (C3, off by default):** a mode where each `.lrc` line becomes an anchor with 1 s of tolerance in a single global alignment, instead of cutting the song into blocks at the exact time. Kept behind `LRC_MODE` until the full-app measurement.
+
+### Fixed
+
+- **Rescue that squeezed the whole lyrics into one stretch:** when the isolated lead vocal comes out almost silent, Whisper's realignment with no anchors could win the rescue and the arbitration for having "zero interpolated words" (Blood On The Dance Floor with Roformer: `w_1s` 0.74 → 0.02). With fewer than 5% anchored words, realigned words now count as unmeasured. No song changes in the production Demucs caches.
 
 ## [2.11.0] - 2026-12-02
 
