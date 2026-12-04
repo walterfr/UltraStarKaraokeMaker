@@ -44,6 +44,7 @@ class Line:
     """A sentence. `break_beat` is the beat on the '-' break before it."""
     notes: List[Note] = field(default_factory=list)
     break_beat: Optional[int] = None
+    track: int = 0         # duet singer (P1 -> 1, P2 -> 2); 0 = not a duet
 
 
 @dataclass
@@ -80,12 +81,13 @@ def parse(text: str) -> Chart:
     lines: List[Line] = []
     cur = Line()  # first sentence has no preceding break
     started = False
+    track = 0
 
     def flush():
         nonlocal cur
         if cur.notes or cur.break_beat is not None:
             lines.append(cur)
-        cur = Line()
+        cur = Line(track=track)
 
     for raw in text.splitlines():
         line = raw.rstrip("\n")
@@ -118,7 +120,13 @@ def parse(text: str) -> Chart:
         elif token in ("P", "p"):
             # duet track marker ("P 1"/"P1") - notes keep absolute beats, so
             # just keep appending: the tracks interleave when time-sorted.
+            # The marker closes the open sentence (else the last P1 line and
+            # the first P2 line merge) and tags the next ones with `track`.
             started = True
+            flush()
+            digits = re.sub(r"\D", "", line)
+            track = int(digits) if digits else 0
+            cur.track = track
             continue
 
     flush()
