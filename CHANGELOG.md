@@ -15,6 +15,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - **Âncora manual na Revisão (C6):** selecione uma nota, toque a música até o ponto em que aquela linha começa de verdade e aperte "Ancorar início aqui" (atalho `H`); a linha mostra a âncora (⚓) na lista de versos. Com 1, 2 ou 3 âncoras em volta de um trecho fora do lugar, "Realinhar com âncoras" refaz o alinhamento CTC só ali, cada âncora como fronteira de bloco (a mesma maquinaria do `.lrc` aprovado), e regera as notas do trecho (sílabas, melisma, pitch) como na geração. Linhas antes da 1ª âncora e depois da linha da última não mudam, nem as edições já feitas nelas (só a cauda de uma nota da linha anterior que passe da 1ª âncora é encurtada); âncora que cairia antes de uma nota da linha anterior começar, ou em cima da linha seguinte, é recusada com o motivo. A 1ª palavra de cada linha ancorada sai verde ("conferida"). Não separa a voz de novo: usa o stem vocal de `_work`, o `[VOC]` do pacote ou, sem eles, o áudio do pacote (menos preciso). O resultado é uma edição comum: `Ctrl+Z` desfaz e só vai pro disco ao salvar.
   - Simulado nos caches do seed-set (55 músicas, emissões guardadas, CPU; `eval/anchor_sim.py`): ancorando a 1ª linha a mais de 1 s do gold e a próxima linha boa, nas 66 linhas entre as âncoras (39 músicas) o erro mediano de início cai de 1,07 s para 0,09 s; linhas a mais de 1 s do gold, 53% → 14%; 34 melhoram e 2 pioram mais de 0,3 s (as duas já erravam mais de 6 s).
 
+### Corrigido
+
+- **Teclado MIDI conectado duas vezes:** a conexão automática ao abrir a Revisão e um clique em "Teclado MIDI" ao mesmo tempo (ou o duplo efeito do React no `tauri dev`) abriam o teclado duas vezes, e o primeiro par de escutas ficava vivo sem jeito de fechar (cada tecla chegava em dobro). Agora uma conexão em andamento ignora o segundo pedido.
+- **Desfazer depois de gravar com `R`:** o passe de gravação guardava um único ponto de desfazer na 1ª nota mudada; uma edição feita à mão no meio do passe (arrastar, dividir, desfazer...) passava a dividir o mesmo `Ctrl+Z` com as notas gravadas depois dela. Agora, depois de qualquer outra edição, desfazer ou refazer, a próxima nota gravada abre um ponto de desfazer novo.
+
 ## [2.11.0] - 2026-12-02
 
 Contribuição de @FLoggedful (PR #40). Obrigado!

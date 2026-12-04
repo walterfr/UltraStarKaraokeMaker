@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Manual anchor in the Review (C6):** select a note, play the song up to where that line really starts and press "Anchor start here" (shortcut `H`); the line shows the anchor (⚓) in the verse list. With 1, 2 or 3 anchors around a misplaced section, "Realign with anchors" redoes the CTC alignment only there, each anchor as a block boundary (the same machinery as an approved `.lrc`), and rebuilds that section's notes (syllables, melisma, pitch) as the generation does. Lines before the 1st anchor and after the last anchor's line do not change, nor do the edits already made to them (only the tail of a previous-line note running past the 1st anchor is shortened); an anchor before the start of a previous-line note, or on top of the next line, is refused with the reason. The 1st word of each anchored line turns green ("checked"). The vocals are not separated again: it uses the vocal stem in `_work`, the package's `[VOC]` or, without them, the package audio (less precise). The result is a normal edit: `Ctrl+Z` undoes it and it only reaches the disk when you save.
   - Simulated on the seed-set caches (55 songs, stored emissions, CPU; `eval/anchor_sim.py`): anchoring the 1st line more than 1 s off the gold and the next good line, over the 66 lines between the anchors (39 songs) the median start error drops from 1.07 s to 0.09 s; lines more than 1 s off the gold, 53% → 14%; 34 improve and 2 get worse by more than 0.3 s (both were already more than 6 s off).
 
+### Fixed
+
+- **MIDI keyboard connected twice:** the automatic connection when opening the Review and a click on "MIDI keyboard" at the same time (or React's double effect in `tauri dev`) opened the keyboard twice, and the first pair of listeners stayed alive with no way to close it (each key arrived twice). A connection in progress now ignores the second request.
+- **Undo after recording with `R`:** the recording pass kept a single undo point at the 1st changed note; a manual edit in the middle of the pass (drag, split, undo...) then shared the same `Ctrl+Z` with the notes recorded after it. Now, after any other edit, undo or redo, the next recorded note opens a new undo point.
+
 ## [2.11.0] - 2026-12-02
 
 Contribution by @FLoggedful (PR #40). Thank you!
