@@ -44,6 +44,7 @@ import LogoMark from "./app/LogoMark";
 import AboutDialog from "./app/AboutDialog";
 import LibraryDialog from "./app/LibraryDialog";
 import AssetPanel from "./app/AssetPanel";
+import QueuePanel from "./app/QueuePanel";
 const appWindow = "__TAURI_INTERNALS__" in window ? getCurrentWindow() : null;
 
 // USKMaker - tela principal.
@@ -1899,99 +1900,19 @@ function App() {
       )}
 
       {queue.length > 0 && (
-        <div className="queue-panel">
-          <div className="queue-head">
-            <strong>{t("queueHeader", { n: queue.length })}</strong>
-            <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-              {!isRunning &&
-                queue.some(
-                  (it) => it.status === "error" || it.status === "cancelled" || it.status === "skipped"
-                ) && (
-                  <button className="mini-button" onClick={retryFailedInQueue}>
-                    {t("queueRetryFailed")}
-                  </button>
-                )}
-              {!isRunning && queue.some((it) => it.status === "done") && (
-                <button className="mini-button" onClick={clearDoneFromQueue}>
-                  {t("queueClearDone")}
-                </button>
-              )}
-              <button className="mini-button" onClick={saveQueueToFile}>
-                {t("queueSaveFile")}
-              </button>
-              {!isRunning && (
-                <>
-                  <button className="mini-button" onClick={loadQueueFromFile}>
-                    {t("queueLoadFile")}
-                  </button>
-                  <button className="mini-button" onClick={clearAllQueue}>
-                    {t("queueClearAll")}
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-          <ul className="queue-list">
-            {queue.map((it) => (
-              <li key={it.id} className={`queue-item ${it.status}`}>
-                <span className="queue-icon">
-                  {it.status === "done"
-                    ? "✓"
-                    : it.status === "running"
-                    ? <span className="spinner" />
-                    : it.status === "error"
-                    ? "✗"
-                    : it.status === "cancelled"
-                    ? "⊘"
-                    : it.status === "skipped"
-                    ? "⏭"
-                    : "○"}
-                </span>
-                <span className="queue-name">
-                  {it.artist} - {it.title}
-                </span>
-                <span className={`queue-status ${it.status}`}>{t(`queueStatus${it.status.charAt(0).toUpperCase()}${it.status.slice(1)}` as StrKey)}</span>
-                <span className="queue-actions">
-                  {it.status === "done" && it.result && (
-                    <>
-                      <button
-                        className="link-button"
-                        onClick={() => setReviewDir(it.result!.outDir)}
-                        disabled={it.cleaned}
-                        title={it.cleaned ? t("reviewUnavailableCleaned") : undefined}
-                      >
-                        {t("queueReview")}
-                      </button>
-                      <button className="link-button" onClick={() => invoke("open_folder", { path: it.result!.outDir, lang })}>
-                        {t("queueOpen")}
-                      </button>
-                    </>
-                  )}
-                  {(it.status === "error" || it.status === "cancelled" || it.status === "skipped") && !isRunning && (
-                    <button className="link-button" onClick={() => retryQueueItem(it.id)}>
-                      {t("queueRetry")}
-                    </button>
-                  )}
-                  {it.status !== "running" && it.status !== "done" && !isRunning && (
-                    <button
-                      className="link-button"
-                      onClick={() => editQueueItem(it)}
-                      title={t("queueEditHint")}
-                    >
-                      {t("queueEdit")}
-                    </button>
-                  )}
-                  {it.status !== "running" && !isRunning && (
-                    <button className="link-button danger" onClick={() => removeFromQueue(it.id)}>
-                      {t("queueRemove")}
-                    </button>
-                  )}
-                  {it.status === "error" && it.error && <span className="queue-error-msg">{it.error}</span>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <QueuePanel
+          queue={queue}
+          isRunning={isRunning}
+          onRetryFailed={retryFailedInQueue}
+          onClearDone={clearDoneFromQueue}
+          onSaveFile={saveQueueToFile}
+          onLoadFile={loadQueueFromFile}
+          onClearAll={clearAllQueue}
+          onReview={setReviewDir}
+          onRetry={retryQueueItem}
+          onEdit={editQueueItem}
+          onRemove={removeFromQueue}
+        />
       )}
 
       {(isRunning || (currentStep > 0 && !result)) && (
