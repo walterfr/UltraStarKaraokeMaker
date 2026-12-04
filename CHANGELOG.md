@@ -10,6 +10,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - **Modo verificação ligado por padrão (C7):** o Whisper passa a conferir o início de cada linha em toda música, o que melhora a marca de linhas suspeitas na Revisão (encontra cerca de 80% das linhas erradas, contra 66%). Liga sozinho só quando o app usa a GPU (custa cerca de 20 s a mais por música; na CPU seriam minutos); dá para ligar ou desligar na caixa "Modo verificação" ou com `--verify-alignment` / `--no-verify-alignment` na CLI.
 - **Fusão por linha com o Whisper (C1):** quando o Whisper já rodou (arbitragem ou modo verificação), uma sequência de linhas em que o CTC alinhou palavra em cima de silêncio e começa a mais de 1 s do Whisper passa a usar os tempos do Whisper, sem sair da ordem das linhas vizinhas. Simulado nas 55 músicas do seed-set com o modo verificação: `w_1s` 0,878 → 0,882, 2 músicas melhoram mais de 0,05 e nenhuma piora.
+- **Pitch na faixa C2–C6 (I1):** o detector de pitch passa a procurar a nota entre 65 e 1050 Hz (antes ia até C7). Harmônicos e gritos acima de C6 viravam notas absurdas; medido nas 55 músicas do seed-set, a correlação do contorno de pitch com o gold sobe de 0,688 para 0,721 (20 músicas melhoram, nenhuma piora) e o acerto a ±2 semitons (módulo 12, como o jogo compara) não muda.
 
 ### Adicionado
 

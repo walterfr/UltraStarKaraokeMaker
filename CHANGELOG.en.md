@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Verification mode on by default (C7):** Whisper now checks where each line starts in every song, which improves the suspicious-line mark in the Review (finds about 80% of the wrong lines, versus 66%). It turns itself on only when the app runs on the GPU (about 20 s more per song; minutes on the CPU); turn it on or off with the "Verification mode" checkbox or `--verify-alignment` / `--no-verify-alignment` in the CLI.
 - **Line fusion with Whisper (C1):** when Whisper has already run (arbitration or verification mode), a run of lines where CTC placed a word on silence and starts more than 1 s away from Whisper now takes Whisper's timings, keeping the order of the neighbouring lines. Simulated on the 55 seed-set songs with verification mode: `w_1s` 0.878 → 0.882, 2 songs improve by more than 0.05 and none gets worse.
+- **Pitch in the C2–C6 range (I1):** the pitch detector now looks for the note between 65 and 1050 Hz (it used to go up to C7). Harmonics and screams above C6 turned into absurd notes; measured on the 55 seed-set songs, the correlation of the pitch contour with the gold rises from 0.688 to 0.721 (20 songs improve, none gets worse) and the ±2-semitone hit rate (modulo 12, as the game compares) does not change.
 
 ### Added
 

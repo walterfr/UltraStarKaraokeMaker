@@ -38,7 +38,16 @@ def test_threshold_nao_fica_abaixo_do_corte_de_freestyle():
     assert _default_threshold() >= 0.5
 
 
+def test_faixa_padrao_c2_a_c6():
+    # I1 (04/12/2026, n=55): 65-1050 Hz sobe a corr de contorno 0,688 -> 0,721
+    # sem piorar ±2 st mod 12; a faixa inteira do modelo (até C7) deixa
+    # harmônico travado acima de C6 virar nota absurda. Ver FAIXA em pitch.py.
+    p = inspect.signature(PitchExtractor.__init__).parameters
+    assert (p["fmin"].default, p["fmax"].default) == (65.0, 1050.0)
+
+
 if __name__ == "__main__":
     test_threshold_calibrado_para_swift_f0_0_2()
     test_threshold_nao_fica_abaixo_do_corte_de_freestyle()
+    test_faixa_padrao_c2_a_c6()
     print("ok")
