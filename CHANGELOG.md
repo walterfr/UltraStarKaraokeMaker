@@ -22,6 +22,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - **Resgate que espremia a letra inteira num trecho:** quando a voz principal isolada sai quase muda, o realinhamento do Whisper sem nenhuma âncora podia vencer o resgate e a arbitragem por ter "zero palavras interpoladas" (Blood On The Dance Floor com o Roformer: `w_1s` 0,74 → 0,02). Com menos de 5% de palavras ancoradas, as realinhadas agora contam como não medidas. Nos caches do Demucs de produção nenhuma música muda.
 
+### Corrigido
+
+- **Teclado MIDI conectado duas vezes:** a conexão automática ao abrir a Revisão e um clique em "Teclado MIDI" ao mesmo tempo (ou o duplo efeito do React no `tauri dev`) abriam o teclado duas vezes, e o primeiro par de escutas ficava vivo sem jeito de fechar (cada tecla chegava em dobro). Agora uma conexão em andamento ignora o segundo pedido.
+- **Desfazer depois de gravar com `R`:** o passe de gravação guardava um único ponto de desfazer na 1ª nota mudada; uma edição feita à mão no meio do passe (arrastar, dividir, desfazer...) passava a dividir o mesmo `Ctrl+Z` com as notas gravadas depois dela. Agora, depois de qualquer outra edição, desfazer ou refazer, a próxima nota gravada abre um ponto de desfazer novo.
+
 ## [2.11.0] - 2026-12-02
 
 Contribuição de @FLoggedful (PR #40). Obrigado!

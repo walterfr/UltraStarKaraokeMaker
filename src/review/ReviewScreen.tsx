@@ -639,9 +639,14 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   );
   const tRef = useRef(t);
   tRef.current = t;
-  // um undo por passe de gravação (play -> pausa), não um por nota
+  // um undo por passe de gravação (play -> pausa), não um por nota; qualquer
+  // outro snapshot/undo/redo no meio do passe zera a marca (pushHistory, undo,
+  // redo), e a próxima nota gravada abre um undo novo em vez de se misturar
   const recordUndoTakenRef = useRef(false);
   const midiCleanupRef = useRef<(() => void) | null>(null);
+  // conexão MIDI em andamento: auto-conexão + clique (ou o StrictMode do
+  // `tauri dev`) abririam duas vezes e o 1º par de listeners vazaria
+  const midiConnectingRef = useRef(false);
   const midiMountedRef = useRef(true);
   // Clique do metrônomo: agendado no relógio do BufferPlayer, um pouco à frente
   const [clickVolume, setClickVolumeState] = useState(() => readStoredVolume(CLICK_VOLUME_KEY, 0));
@@ -834,6 +839,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     historyRef.current.push(JSON.stringify(s));
     if (historyRef.current.length > 200) historyRef.current.shift();
     redoRef.current = [];
+    recordUndoTakenRef.current = false;
   }, []);
 
   const mutate = useCallback(
@@ -859,6 +865,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     const prev = historyRef.current.pop();
     if (!s || !prev) return;
     redoRef.current.push(JSON.stringify(s));
+    recordUndoTakenRef.current = false;
     const restored: USSong = JSON.parse(prev);
     setSong(restored);
     songRef.current = restored;
@@ -871,6 +878,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     const next = redoRef.current.pop();
     if (!s || !next) return;
     historyRef.current.push(JSON.stringify(s));
+    recordUndoTakenRef.current = false;
     const restored: USSong = JSON.parse(next);
     setSong(restored);
     songRef.current = restored;
@@ -1777,11 +1785,11 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
             (b) => beatToSec(s, b)
           );
           if (change) {
-            const snapshot = !recordUndoTakenRef.current;
-            recordUndoTakenRef.current = true;
+            // marca DEPOIS do mutate: o pushHistory dele zera a marca
             mutateRef.current((d) => {
               d.notes[change.index].pitch = change.pitch;
-            }, snapshot);
+            }, !recordUndoTakenRef.current);
+            recordUndoTakenRef.current = true;
           }
         }
         // Clique do metrônomo: agenda no relógio do BufferPlayer os cliques
@@ -1912,6 +1920,8 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   // vermelho); o botão continua lá para tentar de novo.
   const connectMidi = useCallback(
     async (auto: boolean) => {
+      if (midiConnectingRef.current) return;
+      midiConnectingRef.current = true;
       setMidiError(null);
       try {
         keySynth();
@@ -1926,6 +1936,8 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       } catch (e) {
         if (!auto) setMidiError(t("midiPermissionDenied"));
         console.error("abrir o MIDI falhou:", e);
+      } finally {
+        midiConnectingRef.current = false;
       }
     },
     [keySynth, onMidiDevices, t]

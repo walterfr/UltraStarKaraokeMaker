@@ -22,6 +22,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Rescue that squeezed the whole lyrics into one stretch:** when the isolated lead vocal comes out almost silent, Whisper's realignment with no anchors could win the rescue and the arbitration for having "zero interpolated words" (Blood On The Dance Floor with Roformer: `w_1s` 0.74 → 0.02). With fewer than 5% anchored words, realigned words now count as unmeasured. No song changes in the production Demucs caches.
 
+### Fixed
+
+- **MIDI keyboard connected twice:** the automatic connection when opening the Review and a click on "MIDI keyboard" at the same time (or React's double effect in `tauri dev`) opened the keyboard twice, and the first pair of listeners stayed alive with no way to close it (each key arrived twice). A connection in progress now ignores the second request.
+- **Undo after recording with `R`:** the recording pass kept a single undo point at the 1st changed note; a manual edit in the middle of the pass (drag, split, undo...) then shared the same `Ctrl+Z` with the notes recorded after it. Now, after any other edit, undo or redo, the next recorded note opens a new undo point.
+
 ## [2.11.0] - 2026-12-02
 
 Contribution by @FLoggedful (PR #40). Thank you!
