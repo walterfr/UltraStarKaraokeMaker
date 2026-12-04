@@ -417,6 +417,14 @@ MESSAGES: dict[str, dict[str, str]] = {
                "voice separation varies on every attempt). Also check that the lyrics match "
                "THIS recording.[/yellow]"),
     },
+    "main.lang_mismatch": {
+        "pt": ("[yellow]AVISO[/yellow] O idioma escolhido é \"{chosen}\", mas a voz parece "
+               "\"{detected}\" ({pct:.0f}% de confiança). A auto-transcrição segue em "
+               "\"{chosen}\"; se o idioma estiver errado, troque e gere de novo."),
+        "en": ("[yellow]WARNING[/yellow] The chosen language is \"{chosen}\", but the vocals "
+               "sound like \"{detected}\" ({pct:.0f}% confidence). Auto-transcription keeps "
+               "\"{chosen}\"; if the language is wrong, change it and generate again."),
+    },
     "main.lyrics_short": {
         "pt": ("[yellow]AVISO[/yellow] A letra fornecida termina em {last:.1f}s, mas o áudio "
                "tem {duration:.1f}s ({uncovered:.1f}s sem nenhuma palavra no final). Isso "
