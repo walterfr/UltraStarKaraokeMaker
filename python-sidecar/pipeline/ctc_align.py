@@ -60,9 +60,14 @@ MAX_UNMAPPED_FRAC = 0.05
 # Como o .lrc restringe o CTC (item C3 do AGENTS.md): "hard" = partição dura
 # no tempo de cada linha (lrc_blocks, o de sempre); "soft" = Viterbi global com
 # o início de cada linha numa janela de ±LRC_ANCHOR_TOL_S (align_anchored).
-# O padrão só muda com medição do lote inteiro (eval/library_replay.py
-# --aligner app --lrc gold --lrc-mode soft).
-LRC_MODE = "hard"
+# LRC_MODE vale para o .lrc NÃO aprovado (LRCLIB): "soft" desde 04/12, medido
+# no app inteiro (55 músicas, eval/library_replay.py --aligner app --lrc gold):
+# empata com .lrc exato (0,955 x 0,955, 0 x 0) e ganha com ±2 s por linha
+# (0,851 -> 0,865, 11 x 4). LRC_MODE_APPROVED vale para o .lrc aprovado e o
+# strict_lrc: fica "hard" (o usuário confirmou os tempos ou pediu limites
+# estritos; não medido no app inteiro) - decisão do Walter, 04/12.
+LRC_MODE = "soft"
+LRC_MODE_APPROVED = "hard"
 LRC_ANCHOR_TOL_S = 1.0
 
 
@@ -1108,7 +1113,8 @@ def align_lyrics_ctc_to_audio(
     alinhamento global e vira blocos se houver linha desgarrada (> 2 s de
     desvio) ou se for detectado colapso de versos (comum em Rock/Metal).
 
-    `lrc_mode` (None = LRC_MODE): "hard" = blocos em partição estrita (ver
+    `lrc_mode` (None = LRC_MODE no .lrc não aprovado, LRC_MODE_APPROVED no
+    aprovado/strict_lrc): "hard" = blocos em partição estrita (ver
     lrc_blocks): cada linha vai do seu tempo no .lrc até o da próxima, sem
     folga entre versos; o `pad` (0,3 s aprovado, 0,5 s strict_lrc, 1,5 s não
     aprovado) só recua o início do primeiro bloco, quando ele começa na
@@ -1131,7 +1137,6 @@ def align_lyrics_ctc_to_audio(
     star_id = dictionary["*"]
     audio_dur = len(audio) / SAMPLE_RATE
 
-    mode = lrc_mode or LRC_MODE
     starts = None
     lrc_text = None
     approved_lrc = False
@@ -1149,7 +1154,7 @@ def align_lyrics_ctc_to_audio(
     args = (word_tokens, line_ends, star_id, dictionary["-"])
     sep_id = dictionary.get(SEP_KEY)
 
-    def lrc_align(starts, pad):
+    def lrc_align(starts, pad, mode):
         if mode == "soft":
             res = align_anchored(em, frame_s, [(i, t, LRC_ANCHOR_TOL_S) for i, t in starts],
                                  *args, sep_id=sep_id)
@@ -1159,7 +1164,8 @@ def align_lyrics_ctc_to_audio(
                             *args, return_tokens=True, sep_id=sep_id)
 
     if starts is not None:
-        times, token_times = lrc_align(starts, 0.5 if strict_lrc else 0.3)
+        times, token_times = lrc_align(starts, 0.5 if strict_lrc else 0.3,
+                                       lrc_mode or LRC_MODE_APPROVED)
     else:
         times, token_times = align_blocks(em, frame_s, [(0, len(words), 0.0, audio_dur)],
                                           *args, return_tokens=True, sep_id=sep_id)
@@ -1168,7 +1174,7 @@ def align_lyrics_ctc_to_audio(
         rescued_starts = verified_lrc_starts(times, lyric_lines, A.parse_lrc(lrc_text), audio_dur)
         if rescued_starts is not None:
             print(_t("align.ctc_lrc_blocks", n=len(rescued_starts)))
-            rescued_times, rescued_token_times = lrc_align(rescued_starts, 1.5)
+            rescued_times, rescued_token_times = lrc_align(rescued_starts, 1.5, lrc_mode or LRC_MODE)
             if not all(t is None for t in rescued_times):
                 times, token_times = rescued_times, rescued_token_times
     if all(t is None for t in times):

@@ -743,3 +743,13 @@ def test_reflag_ctc_lines_funde_antes_de_remarcar(monkeypatch):
     main._reflag_ctc_lines(ctc, "vocals.wav", whi)
     assert [w.start for w in ctc[2:6]] == [3.0, 3.5, 5.0, 5.5]
     assert [w.source for w in ctc] == ["ctc", "ctc", "anchor", "fuzzy", "realign", "interpolated", "ctc", "ctc"]
+
+
+def test_lrc_mode_padrao_soft_so_no_lrc_nao_aprovado():
+    """C3 (04/12, decisão do Walter): o .lrc do LRCLIB usa âncoras com folga
+    (medido no app inteiro: empata com .lrc exato, 0,851 -> 0,865 com ±2 s);
+    o aprovado e o strict_lrc seguem na partição dura (usuário confirmou os
+    tempos; não medido no app inteiro)."""
+    from pipeline import ctc_align
+    assert ctc_align.LRC_MODE == "soft"
+    assert ctc_align.LRC_MODE_APPROVED == "hard"

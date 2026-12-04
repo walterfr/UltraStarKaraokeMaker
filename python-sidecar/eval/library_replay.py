@@ -589,7 +589,7 @@ def _app_alignment(stem: Path, cache: Path, gwords: list[dict], language: str,
     Os stems ficam fixos: o resgate 4b reusa o lead_vocals.wav do cache e a
     2ª separação do 4c é feita uma vez e guardada em cache/stems_retry."""
     tag = "app" + (f"_lrc{lrc}" + (f"_j{lrc_jitter:g}" if lrc_jitter else "") if lrc else "")
-    if lrc and lrc_mode:
+    if lrc and lrc_mode and lrc_mode != "hard":  # sem sufixo = hard (caches antigos)
         tag += f"_{lrc_mode}"
     tag += "_verify" if verify else ""
     aj = cache / f"align_{tag}.json"
@@ -1183,10 +1183,13 @@ def main() -> int:
 
     if (args.lrc or args.verify_alignment) and args.aligner != "app":
         ap.error("--lrc e --verify-alignment só valem com --aligner app")
+    if args.lrc and not args.lrc_mode:  # sem --lrc-mode: o padrão de produção
+        from pipeline import ctc_align
+        args.lrc_mode = ctc_align.LRC_MODE
     results = "results"
     if args.aligner == "app":
         results += "-app" + (f"-lrc{args.lrc}" + (f"-j{args.lrc_jitter:g}" if args.lrc_jitter else "")
-                             if args.lrc else "") + (f"-{args.lrc_mode}" if args.lrc and args.lrc_mode else "")
+                             if args.lrc else "") + (f"-{args.lrc_mode}" if args.lrc and args.lrc_mode != "hard" else "")
         results += "-verify" if args.verify_alignment else ""
     for sub in (results, "cache"):
         os.makedirs(os.path.join(run_dir, sub), exist_ok=True)
