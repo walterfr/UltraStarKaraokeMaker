@@ -4,7 +4,9 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
-## [Não lançado]
+## [2.12.0] - 2026-12-04
+
+Sincronia: fusão por linha com o Whisper, `.lrc` do LRCLIB com folga, aviso de refrão faltando e âncora manual na Revisão; pitch na faixa C2–C6; vídeo local como fundo.
 
 ### Alterado
 
