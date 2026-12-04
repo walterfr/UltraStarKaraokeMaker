@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog, ask } from "@tauri-apps/plugin-dialog";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -45,6 +45,8 @@ import AboutDialog from "./app/AboutDialog";
 import LibraryDialog from "./app/LibraryDialog";
 import AssetPanel from "./app/AssetPanel";
 import QueuePanel from "./app/QueuePanel";
+import StepsCard, { STEP_KEYS } from "./app/StepsCard";
+import ResultSummary from "./app/ResultSummary";
 const appWindow = "__TAURI_INTERNALS__" in window ? getCurrentWindow() : null;
 
 // USKMaker - tela principal.
@@ -54,9 +56,6 @@ const appWindow = "__TAURI_INTERNALS__" in window ? getCurrentWindow() : null;
 // estado + cronômetro + cancelar de verdade), memória entre sessões
 // (preferências e janela) e resultado rico. Interface bilíngue PT/EN
 // (ver i18n.tsx) com splash e página "Sobre".
-
-// Quantas linhas suspeitas o resumo do fim da geração lista (o resto fica na Revisão).
-const SUSPECT_INDEX_MAX = 8;
 
 const CANCELLED_MSG = "__CANCELADO__";
 // Chave Pix "copia e cola" (BR Code, CRC16 validado) para apoio via a página Sobre.
@@ -70,15 +69,6 @@ const LYRIC_CHECKS: { pattern: RegExp; key: StrKey }[] = [
   { pattern: /\(\s*bis\s*\)/i, key: "lyricWarnBis" },
   { pattern: /^\s*\[[^\]]+\]\s*$/m, key: "lyricWarnSection" },
   { pattern: /\[\d{1,2}:\d{2}/, key: "lyricWarnLrc" },
-];
-
-const STEP_KEYS: { label: StrKey; hint: StrKey }[] = [
-  { label: "step1", hint: "step1Hint" },
-  { label: "step2", hint: "step2Hint" },
-  { label: "step3", hint: "step3Hint" },
-  { label: "step4", hint: "step4Hint" },
-  { label: "step5", hint: "step5Hint" },
-  { label: "step6", hint: "step6Hint" },
 ];
 
 function App() {
@@ -1916,24 +1906,7 @@ function App() {
       )}
 
       {(isRunning || (currentStep > 0 && !result)) && (
-        <div className="card steps-card">
-          <h3 className="card-title">{t("generating", { time: `${minutes}:${seconds}` })}</h3>
-          <ol className="steps-list">
-            {STEP_KEYS.map((step, i) => {
-              const n = i + 1;
-              const state = n < currentStep ? "done" : n === currentStep && isRunning ? "running" : "pending";
-              return (
-                <li key={n} className={`step ${state}`}>
-                  <span className="step-icon">
-                    {state === "done" ? "✓" : state === "running" ? <span className="spinner" /> : "○"}
-                  </span>
-                  <span className="step-label">{t(step.label)}</span>
-                  <span className="step-hint">{state === "running" ? t(step.hint) : ""}</span>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
+        <StepsCard currentStep={currentStep} isRunning={isRunning} time={`${minutes}:${seconds}`} />
       )}
 
       {cancelled && <div className="info-box">{t("cancelledInfo")}</div>}
@@ -1957,83 +1930,7 @@ function App() {
       )}
 
       {result && (
-        <div className="result-box rich">
-          {result.coverPath && (
-            <img className="result-cover" src={convertFileSrc(result.coverPath)} alt="" />
-          )}
-          <div className="result-body">
-            <h3>{t("resultSuccess")}</h3>
-            <p className="metadata-summary">
-              {result.year ? `${result.year} · ` : ""}
-              {result.genre ? `${result.genre} · ` : ""}
-              {t("resultNotesMeasured", { n: result.notesTotal - result.notesEstimated })}
-              {result.notesEstimated > 0 && (
-                <strong className="estimated-badge">
-                  {t("resultNotesEstimated", { n: result.notesEstimated })}
-                </strong>
-              )}
-            </p>
-            {/* Quando a MAIORIA das notas é estimada, o app não conseguiu
-                reconhecer o canto e o pacote provavelmente está fora de
-                sincronia - dizer isso é mais honesto que entregar calado com
-                um badge igual ao de 5%. Ver issue #6. */}
-            {result.notesTotal > 0 &&
-              result.notesEstimated / result.notesTotal > 0.5 && (
-                <div className="result-warning-banner">
-                  ⚠ {t("resultAlignFailed", {
-                    pct: Math.round((100 * result.notesEstimated) / result.notesTotal),
-                  })}
-                </div>
-              )}
-            {/* Aviso "ancorado mas ERRADO" (achado no lote n=60): quando o
-                Whisper reconheceu POUCO da letra, ele pode ter ancorado nas
-                palavras erradas. É um buraco diferente do de cima (que é
-                excesso de estimativa) — este pega o pacote "quase todo
-                ancorado, mas fora de sincronia". Só mostra se o aviso forte
-                acima NÃO disparou (senão seria redundante). Ver
-                WHISPER_RECALL_FLOOR no main.py. */}
-            {/* Com o alinhamento CTC não existe âncora do Whisper - o aviso
-                de word-recall não se aplica; o equivalente é a fração de notas
-                em linha de confiança baixa (CTC_WARN_PCT no main.py). */}
-            {result.notesTotal > 0 &&
-              !result.notesCtc &&
-              result.notesEstimated / result.notesTotal <= 0.5 &&
-              result.notesWhisperAnchored / result.notesTotal < 0.6 && (
-                <div className="result-warning-banner">
-                  ⚠ {t("resultLowRecall", {
-                    pct: Math.round((100 * result.notesWhisperAnchored) / result.notesTotal),
-                  })}
-                </div>
-              )}
-            {result.notesTotal > 0 &&
-              !!result.notesCtc &&
-              (result.notesCtcLow ?? 0) / result.notesTotal > 0.1 && (
-                <div className="result-warning-banner">
-                  ⚠ {t("resultCtcLow", {
-                    pct: Math.round((100 * (result.notesCtcLow ?? 0)) / result.notesTotal),
-                  })}
-                </div>
-              )}
-            {!!result.suspectLines?.length && (
-              <div className="field-hint warn">
-                {t("resultSuspectLines", { n: result.suspectLines.length, m: result.linesTotal ?? 0 })}
-                <ul className="suspect-index">
-                  {result.suspectLines.slice(0, SUSPECT_INDEX_MAX).map((l) => (
-                    <li key={l.startS}>
-                      {Math.floor(l.startS / 60)}:{String(Math.floor(l.startS % 60)).padStart(2, "0")} — {l.text}
-                    </li>
-                  ))}
-                </ul>
-                {result.suspectLines.length > SUSPECT_INDEX_MAX &&
-                  t("resultSuspectMore", { n: result.suspectLines.length - SUSPECT_INDEX_MAX })}
-              </div>
-            )}
-            <p className="result-paths">
-              <span className="path-line" title={result.txtPath}>{result.txtPath}</span>
-              <span className="path-line" title={result.audioPath}>{result.audioPath}</span>
-            </p>
-          </div>
-        </div>
+        <ResultSummary result={result} />
       )}
       {result && (
         <div className="card next-card">
