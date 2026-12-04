@@ -431,8 +431,10 @@ def gold_lrc_text(gwords: list[dict], jitter_s: float = 0.0, seed: int = 0) -> s
     for w in gwords:
         by_line[w["line_index"]].append(w["text"])
     lines = sorted(first)
-    times = sorted(max(0.0, first[li]["start"] + (rng.uniform(-jitter_s, jitter_s) if jitter_s else 0.0))
-                   for li in lines)
+    times = [max(0.0, first[li]["start"] + (rng.uniform(-jitter_s, jitter_s) if jitter_s else 0.0))
+             for li in lines]
+    if jitter_s:  # sem jitter fica igual ao gold (dueto pode ter linha que começa antes da anterior)
+        times.sort()
     out = [f"[{int(t // 60):02d}:{t % 60:05.2f}]{' '.join(by_line[li])}" for li, t in zip(lines, times)]
     return "\n".join(out) + "\n"
 
