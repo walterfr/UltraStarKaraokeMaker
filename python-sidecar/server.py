@@ -18,7 +18,7 @@ PROTOCOLO
 #      "keep_harmonies":...,
      "mp4_export":..., "romanize":...,
      "synced_lyrics_path":..., "audio_format":..., "max_video_resolution":...,
-     "aligner":..., "yt_cookies_browser":...,
+     "aligner":..., "yt_cookies_browser":..., "skip_separation":...,
      "ui_lang":...}
     {"cmd":"shutdown"}  -> encerra o servidor.
 
@@ -153,6 +153,7 @@ def _run_one(job: dict) -> None:
                     creator=job.get("creator"),
                     strict_lrc=job.get("strict_lrc", False),
                     verify_alignment=job.get("verify_alignment"),
+                    skip_separation=job.get("skip_separation", False),
                 )
             status_path.write_text(json.dumps({"status": "ok"}), encoding="utf-8")
         except Exception as e:

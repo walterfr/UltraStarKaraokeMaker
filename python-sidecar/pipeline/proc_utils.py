@@ -47,6 +47,16 @@ def ffmpeg_exe() -> str:
     return os.environ.get("USKMAKER_FFMPEG") or "ffmpeg"
 
 
+def ffprobe_exe() -> str:
+    """ffprobe ao lado do ffmpeg embutido (o setup copia os dois); senão o do PATH."""
+    ff = os.environ.get("USKMAKER_FFMPEG")
+    if ff:
+        probe = Path(ff).with_name("ffprobe" + Path(ff).suffix)
+        if probe.exists():
+            return str(probe)
+    return "ffprobe"
+
+
 # Handle devolvido pelo os.add_dll_directory. PRECISA continuar vivo: quando
 # esse objeto e coletado pelo garbage collector, o Windows TIRA a pasta da
 # busca de DLLs de novo. Por isso ele mora aqui, no modulo, e nao numa

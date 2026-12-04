@@ -18,14 +18,16 @@ Uso isolado (teste manual):
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 from .i18n import t
-from .proc_utils import ffmpeg_exe, run_subprocess, yt_cookies_browser
+from .proc_utils import ffmpeg_exe, ffprobe_exe, run_subprocess, yt_cookies_browser
 
 # Quantas vezes tentar de novo quando o YouTube recusa de forma TRANSITÓRIA.
 # 403 no meio do download é um modo de falha conhecido e INTERMITENTE do lado
@@ -144,12 +146,14 @@ def run_yt_dlp(cmd: list[str], what: str | None = None) -> None:
 @dataclass
 class SourceAudio:
     """
-    Resultado da etapa 1. `audio_wav` é sempre preenchido; `video_path` só
-    quando o vídeo foi baixado do YouTube (fonte local nunca traz vídeo,
-    e download de vídeo é opt-in).
+    Resultado da etapa 1. `audio_wav` é sempre preenchido; `video_path` quando
+    o vídeo foi baixado do YouTube (opt-in) ou o arquivo local já é um vídeo
+    (I3). `vocals_only`: a entrada já é voz isolada e a separação foi pulada
+    (I4, opt-in) - o run_pipeline marca, os resgates que reseparam (4c) leem.
     """
     audio_wav: Path
     video_path: Path | None = None
+    vocals_only: bool = False
 
 
 def _yt_dlp_base_cmd() -> list[str]:
@@ -357,9 +361,9 @@ def download_background_video(url_or_query: str, out_dir: Path) -> tuple[Path | 
 
 def normalize_local_file(file_path: Path, out_dir: Path) -> Path:
     """
-    Para um arquivo de áudio local (mp3/wav/ogg/flac/m4a): copia para a pasta
-    de trabalho e garante .wav (via ffmpeg) para manter consistência com o
-    resto da pipeline.
+    Para um arquivo local (áudio mp3/wav/ogg/flac/m4a, ou vídeo - o ffmpeg
+    pega só a trilha de áudio): copia para a pasta de trabalho e garante .wav
+    (via ffmpeg) para manter consistência com o resto da pipeline.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     dest_wav = out_dir / (file_path.stem + ".wav")
@@ -377,6 +381,32 @@ def normalize_local_file(file_path: Path, out_dir: Path) -> Path:
     return dest_wav
 
 
+def is_real_video(streams: list[dict]) -> bool:
+    """
+    Há stream de vídeo que NÃO é capa? mp3/m4a/flac com capa embutida mostram
+    a capa como stream "video" com `disposition.attached_pic = 1` - contá-la
+    transformava áudio com capa em #VIDEO de uma imagem parada (o bug do
+    UltraSinger PR #330).
+    """
+    return any(
+        s.get("codec_type") == "video" and not (s.get("disposition") or {}).get("attached_pic")
+        for s in streams
+    )
+
+
+def has_video_stream(path: Path) -> bool:
+    """ffprobe no arquivo local. Falha (sem ffprobe, arquivo estranho) = trata como áudio, o de antes."""
+    try:
+        out = subprocess.run(
+            [ffprobe_exe(), "-v", "error", "-show_entries",
+             "stream=codec_type:stream_disposition=attached_pic", "-of", "json", str(path)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", check=True,
+        ).stdout
+        return is_real_video(json.loads(out).get("streams") or [])
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        return False
+
+
 def get_source_audio(
     url: str | None,
     file: str | None,
@@ -388,8 +418,10 @@ def get_source_audio(
     Ponto de entrada da etapa 1. Sempre retorna um SourceAudio.
 
     with_video: só tem efeito para fonte YouTube. Quando True, baixa o vídeo
-    e o inclui no resultado (para virar #VIDEO no pacote). Para fonte local
-    (--file), não há vídeo a incluir e o flag é ignorado.
+    e o inclui no resultado (para virar #VIDEO no pacote). Fonte local
+    (--file) ignora o flag: se o arquivo já é um vídeo (I3, has_video_stream),
+    ele mesmo vira o #VIDEO, copiado como está - quem escolheu o arquivo já
+    escolheu codec e resolução, e transcodificar custaria minutos e qualidade.
     max_video_resolution: teto de altura (px) do vídeo, só usado com
     with_video=True. 0 = sem limite.
     """
@@ -401,8 +433,11 @@ def get_source_audio(
             return download_from_youtube_with_video(url, out_dir, max_resolution=max_video_resolution)
         return SourceAudio(audio_wav=download_from_youtube(url, out_dir))
 
-    # fonte local: nunca há vídeo
-    return SourceAudio(audio_wav=normalize_local_file(Path(file), out_dir))
+    local = Path(file)
+    return SourceAudio(
+        audio_wav=normalize_local_file(local, out_dir),
+        video_path=local if has_video_stream(local) else None,
+    )
 
 
 if __name__ == "__main__":

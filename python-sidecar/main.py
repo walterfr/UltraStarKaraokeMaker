@@ -59,7 +59,7 @@ from pipeline.filenames import sanitize_filename
 from pipeline.i18n import SUPPORTED_LANGS, set_ui_lang, t
 from pipeline.metadata import fetch_metadata
 from pipeline.proc_utils import YT_COOKIE_BROWSERS, ensure_ffmpeg_on_path, ffmpeg_exe, run_subprocess
-from pipeline.separate import isolate_backing_vocals, isolate_lead_vocal, separate_vocals
+from pipeline.separate import isolate_backing_vocals, isolate_lead_vocal, separate_vocals, vocals_only_stems
 from pipeline.video_export import export_karaoke_video, ffmpeg_has_libass
 
 # Quando o stdout/stderr do Python não está conectado a um terminal real (é
@@ -895,7 +895,8 @@ def _align_with_whisper(stems, source, work_path: Path, lyrics_path: str, langua
     # Mesmo contrato do resgate: ganha quem tiver MENOS palavras interpoladas
     # (sinal interno, sem ground truth) e qualquer falha é NÃO-FATAL.
     interp_frac = unmeasured_count(word_timings) / max(len(word_timings), 1)
-    if interp_frac * 100 > ALIGNMENT_FAILED_PCT:
+    # Entrada que já é voz (I4): não houve separação para sortear de novo.
+    if interp_frac * 100 > ALIGNMENT_FAILED_PCT and not source.vocals_only:
         console.print(t("main.rescue4c_try", pct=100 * interp_frac))
         debug_log(f"ETAPA 4c - 2a separacao: interp_frac={interp_frac:.2f}")
         try:
@@ -1099,6 +1100,7 @@ def run_pipeline(
     app_version: str | None = None,
     strict_lrc: bool = False,
     verify_alignment: bool | None = None,
+    skip_separation: bool = False,
 ):
     global _debug_log_path
 
@@ -1113,8 +1115,13 @@ def run_pipeline(
     debug_log(f"Python: {sys.executable}")
     debug_log(
         f"Args: url={url!r} file={file!r} title={title!r} artist={artist!r} "
-        f"out={out_dir!r} with_video={with_video}"
+        f"out={out_dir!r} with_video={with_video} skip_separation={skip_separation}"
     )
+    # Sem separação (I4) não existe instrumental: backtrack sairia mudo,
+    # harmonias não têm onde voltar e o [VOC] repetiria o áudio do pacote.
+    if skip_separation and (backtrack or keep_harmonies or with_stems):
+        console.print(t("main.vocals_only_ignored"))
+        backtrack = keep_harmonies = with_stems = False
 
     # Resolve o device de verdade (cai para CPU se não houver CUDA). Sem isso,
     # máquinas sem GPU NVIDIA quebravam com "Torch not compiled with CUDA".
@@ -1150,7 +1157,7 @@ def run_pipeline(
     debug_log(f"ETAPA 1 - concluída. audio={source.audio_wav} video={source.video_path}")
     console.print(t("main.audio_at", path=source.audio_wav))
     if source.video_path:
-        console.print(t("main.video_downloaded", path=source.video_path))
+        console.print(t("main.video_downloaded" if url else "main.video_local", path=source.video_path))
 
     audio_url = url if url and (url.startswith("http://") or url.startswith("https://")) else None
     resolved_video_url = None
@@ -1164,7 +1171,9 @@ def run_pipeline(
     # o vídeo é só ilustração de fundo (#VIDEO). Com URL explícita usa ela;
     # sem URL, busca o 1º resultado do YouTube por artista + título
     # (geralmente o clipe oficial). NÃO-FATAL: sem vídeo, o pacote sai só
-    # com a capa - que já é o fallback natural do jogo.
+    # com a capa - que já é o fallback natural do jogo. Arquivo local que já é
+    # vídeo (I3) tem source.video_path e dispensa o download.
+    video_from_bg = False
     if (bg_video or bg_video_url) and source.video_path is None:
         query = (bg_video_url or "").strip() or f"ytsearch1:{artist} {title}"
         console.print(t("main.bgvideo_downloading", query=query))
@@ -1172,6 +1181,7 @@ def run_pipeline(
         bg_path, bg_url = download_background_video(query, work_path / "bgvideo")
         if bg_path:
             source.video_path = bg_path
+            video_from_bg = True
             resolved_video_url = bg_url or bg_video_url
             debug_log(f"ETAPA 1b - concluída. video={bg_path} url={resolved_video_url}")
             console.print(t("main.bgvideo_ok", path=bg_path))
@@ -1179,8 +1189,10 @@ def run_pipeline(
             debug_log("ETAPA 1b - sem vídeo (falha não-fatal)")
             console.print(t("main.bgvideo_fail"))
 
+    # #VIDEOGAP só para o clipe baixado à parte: o vídeo do YouTube (with_video)
+    # e o vídeo local (I3) são a MESMA gravação do áudio - gap 0 por construção.
     video_gap = None
-    if source.video_path and source.video_path.exists() and (bg_video or bg_video_url or not url):
+    if video_from_bg and source.video_path.exists():
         debug_log("Estimando offset de sincronização de vídeo (#VIDEOGAP)...")
         try:
             from pipeline.video_sync import estimate_video_offset
@@ -1194,16 +1206,29 @@ def run_pipeline(
             debug_log(f"Falha ao estimar #VIDEOGAP: {e}")
 
     console.rule(t("main.step2"))
-    debug_log("ETAPA 2 - iniciando separate_vocals")
-    stems = separate_vocals(source.audio_wav, work_path / "stems", device=device)
+    if skip_separation:
+        # I4, opt-in: a entrada já é voz isolada (a cappella, stem exportado de
+        # DAW). Demucs aqui só gastaria tempo e sujaria a voz. Nunca padrão.
+        debug_log("ETAPA 2 - separação PULADA (entrada já é voz isolada)")
+        console.print(t("main.separation_skipped"))
+        source.vocals_only = True
+        stems = vocals_only_stems(source.audio_wav, work_path / "stems")
+    else:
+        debug_log("ETAPA 2 - iniciando separate_vocals")
+        # Sobra de uma geração "já é voz" nesta pasta: a Revisão pegaria ela no
+        # lugar do stem do Demucs (ver separate.vocals_only_stems).
+        (work_path / "stems" / "vocals.wav").unlink(missing_ok=True)
+        stems = separate_vocals(source.audio_wav, work_path / "stems", device=device)
     debug_log(f"ETAPA 2 - concluída. vocals={stems.vocals} instrumental={stems.instrumental}")
     console.print(t("main.vocal_ok", path=stems.vocals))
     console.print(t("main.instrumental_ok", path=stems.instrumental))
 
     console.rule(t("main.step3"))
     debug_log("ETAPA 3 - iniciando detect_bpm")
-    grid = detect_bpm(stems.instrumental, manual_bpm)
-    music_key = detect_musical_key(stems.instrumental, transpose=transpose)
+    # Sem separação o instrumental é silêncio (sem batida nem tom): mede na voz.
+    rhythm_src = stems.vocals if skip_separation else stems.instrumental
+    grid = detect_bpm(rhythm_src, manual_bpm)
+    music_key = detect_musical_key(rhythm_src, transpose=transpose)
     debug_log(f"ETAPA 3 - concluída. bpm={grid.bpm} key={music_key}")
     console.print(t("main.bpm_ok", bpm=grid.bpm))
     if music_key:
@@ -1568,7 +1593,10 @@ def run_pipeline(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="USKMaker - pipeline completa")
     parser.add_argument("--url", help="Link do YouTube")
-    parser.add_argument("--file", help="Caminho de áudio local (mp3/wav/ogg/flac/m4a)")
+    parser.add_argument("--file", help="Caminho de áudio local (mp3/wav/ogg/flac/m4a) ou vídeo (vira o #VIDEO)")
+    parser.add_argument("--skip-separation", action="store_true",
+                        help="A entrada já é voz isolada (a cappella/stem): pula a separação. "
+                             "Instrumental vira silêncio; ignora --backtrack/--keep-harmonies/--with-stems")
     parser.add_argument("--lyrics", required=True, help="Arquivo .txt com a letra (uma linha por frase)")
     parser.add_argument("--title", required=True)
     parser.add_argument("--artist", required=True)
@@ -1672,6 +1700,7 @@ if __name__ == "__main__":
             app_version=args.app_version,
             strict_lrc=args.strict_lrc,
             verify_alignment=args.verify_alignment,
+            skip_separation=args.skip_separation,
         )
     except Exception:
         debug_log("EXCEÇÃO NÃO TRATADA:\n" + traceback.format_exc())

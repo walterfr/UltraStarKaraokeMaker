@@ -459,6 +459,9 @@ function App() {
   const [verifyAlignmentPref, setVerifyAlignmentPref] = useState<boolean | null>(saved.verifyAlignmentOn ?? null);
   const [audioFormat, setAudioFormat] = useState<"ogg" | "mp3">(saved.audioFormat ?? "ogg");
   const [maxVideoResolution, setMaxVideoResolution] = useState(saved.maxVideoResolution ?? 1080);
+  // I4: por música e fora das configurações salvas - esquecida ligada, ela
+  // estragaria a próxima música (que quase sempre precisa de separação).
+  const [skipSeparation, setSkipSeparation] = useState(false);
   const [outDir, setOutDir] = useState(saved.outDir ?? "");
 
   // Letra sincronizada (.lrc) do LRCLIB: guardada crua e enviada ao pipeline,
@@ -831,7 +834,7 @@ function App() {
   async function pickFile() {
     const selected = await openDialog({
       multiple: false,
-      filters: [{ name: t("fileFilterName"), extensions: ["mp3", "wav", "ogg", "flac", "m4a", "mp4"] }],
+      filters: [{ name: t("fileFilterName"), extensions: ["mp3", "wav", "ogg", "flac", "m4a", "mp4", "mkv", "webm", "mov"] }],
     });
     if (typeof selected === "string") {
       leaveLastRun();
@@ -1249,6 +1252,7 @@ function App() {
       verifyAlignment,
       audioFormat,
       maxVideoResolution: sourceMode === "youtube" && withVideo ? maxVideoResolution : 0,
+      skipSeparation,
     };
   }
 
@@ -1267,6 +1271,7 @@ function App() {
     setBpm("");
     setTranspose("0");
     setBgVideoUrl("");
+    setSkipSeparation(false);
   }
 
   function makeQueueItem(languageOverride?: string, transcribeOverride?: boolean): QueueItem {
@@ -1356,7 +1361,7 @@ function App() {
     const i = rawInput as {
       youtubeUrl?: string | null; filePath?: string | null; lyricsText?: string;
       syncedLyrics?: string | null; language?: string; bpm?: number | null;
-      transpose?: number; bgVideoUrl?: string | null;
+      transpose?: number; bgVideoUrl?: string | null; skipSeparation?: boolean;
     };
     setSourceMode(i.youtubeUrl ? "youtube" : "file");
     setYoutubeUrl(i.youtubeUrl ?? "");
@@ -1375,6 +1380,7 @@ function App() {
     setBpm(i.bpm != null ? String(i.bpm) : "");
     setTranspose(String(i.transpose ?? 0));
     setBgVideoUrl(i.bgVideoUrl ?? "");
+    setSkipSeparation(i.skipSeparation ?? false);
     clearLastRun();
     setLyricsSearchMsg({ kind: "ok", text: t("regenFormReady") });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -2483,6 +2489,16 @@ function App() {
             disabled={isRunning || !backtrack}
           />
           {t("keepHarmoniesLabel")}
+          <span className="tip-mark" aria-hidden="true">?</span>
+        </label>
+        <label className="checkbox-line" title={t("skipSeparationHint")}>
+          <input
+            type="checkbox"
+            checked={skipSeparation}
+            onChange={(e) => setSkipSeparation(e.target.checked)}
+            disabled={isRunning}
+          />
+          {t("skipSeparationLabel")}
           <span className="tip-mark" aria-hidden="true">?</span>
         </label>
         <label className="checkbox-line" title={t("mp4ExportHint")}>

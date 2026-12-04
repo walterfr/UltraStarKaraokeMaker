@@ -299,6 +299,10 @@ struct PipelineInput {
     /// marca de linhas suspeitas da revisão (não muda tempos). Default off.
     #[serde(default)]
     verify_alignment: bool,
+    /// A entrada já é voz isolada (a cappella/stem): pula a separação (I4).
+    /// Nicho, opt-in por música; o sidecar ignora backtrack/harmonias/stems.
+    #[serde(default)]
+    skip_separation: bool,
 }
 
 /// Env que o sidecar lê para os cookies do YouTube (pipeline/proc_utils.py,
@@ -782,6 +786,7 @@ async fn run_pipeline(
         "synced_lyrics_path": synced_path.as_ref().map(|p| p.to_string_lossy().to_string()),
         "strict_lrc": input.strict_lrc,
         "verify_alignment": input.verify_alignment,
+        "skip_separation": input.skip_separation,
         "audio_format": input.audio_format,
         "max_video_resolution": input.max_video_resolution,
         "yt_cookies_browser": input.yt_cookies_browser,

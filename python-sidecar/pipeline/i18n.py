@@ -165,6 +165,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "pt": "[green]OK[/green] Vídeo baixado: {path}",
         "en": "[green]OK[/green] Video downloaded: {path}",
     },
+    "main.video_local": {
+        "pt": "[green]OK[/green] O arquivo é um vídeo: vira o #VIDEO do pacote ({path})",
+        "en": "[green]OK[/green] The file is a video: it becomes the package #VIDEO ({path})",
+    },
     "main.bgvideo_downloading": {
         "pt": "[cyan]—[/cyan] Baixando videoclipe de fundo ({query})...",
         "en": "[cyan]—[/cyan] Downloading background music video ({query})...",
@@ -186,6 +190,18 @@ MESSAGES: dict[str, dict[str, str]] = {
     "main.instrumental_ok": {
         "pt": "[green]OK[/green] Instrumental: {path}",
         "en": "[green]OK[/green] Instrumental: {path}",
+    },
+    "main.separation_skipped": {
+        "pt": ("[yellow]—[/yellow] Separação pulada: a entrada já é voz isolada. "
+               "O instrumental fica em silêncio; BPM e tom são medidos na voz."),
+        "en": ("[yellow]—[/yellow] Separation skipped: the input is already isolated vocals. "
+               "The instrumental is silence; BPM and key are measured on the vocals."),
+    },
+    "main.vocals_only_ignored": {
+        "pt": ("[yellow]AVISO[/yellow] Entrada já é voz isolada: backtrack, harmonias e faixas "
+               "separadas ignorados (não há instrumental para usar)."),
+        "en": ("[yellow]WARNING[/yellow] Input is already isolated vocals: backtrack, harmonies "
+               "and separate tracks ignored (there is no instrumental to use)."),
     },
     "main.bpm_ok": {
         "pt": "[green]OK[/green] BPM: {bpm:.2f} (este valor BRUTO vai direto para #BPM no .txt)",
