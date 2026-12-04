@@ -18,13 +18,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Simulated on the seed-set caches (55 songs, stored emissions, CPU; `eval/anchor_sim.py`): anchoring the 1st line more than 1 s off the gold and the next good line, over the 66 lines between the anchors (39 songs) the median start error drops from 1.07 s to 0.09 s; lines more than 1 s off the gold, 53% → 14%; 34 improve and 2 get worse by more than 0.3 s (both were already more than 6 s off).
 - **Missing chorus warning (C5):** when a long stretch with voice has no lyric word and a pair of lyric lines fits there, the generation log warns the minute and the lines and asks you to write the repetition out. It only warns; the alignment does not change. Simulated: flags 53–65% of the lyrics with the chorus left out, with 7% false alarms on complete lyrics.
 - **`.lrc` with slack (C3, off by default):** a mode where each `.lrc` line becomes an anchor with 1 s of tolerance in a single global alignment, instead of cutting the song into blocks at the exact time. Kept behind `LRC_MODE` until the full-app measurement.
+- **Local video becomes the background (I3):** picking a video file (mp4, mkv, webm, mov) as the source now puts that video in the package as `#VIDEO`, copied as is (no transcoding), with no `#VIDEOGAP` (audio and video are the same recording) and no YouTube music-video download. "Is a video" is decided by ffprobe ignoring embedded cover art (`attached_pic`): mp3/m4a/flac with a cover stay audio only.
+- **"The input is vocals only" (I4):** for a cappella or a vocal track exported from a project, the checkbox (per song, never saved as a default) or `--skip-separation` in the CLI skips the separation. The instrumental becomes silence of the same length (in YARG `song.ogg` is silent and the voice is only in `vocals.ogg`), BPM and key are measured on the vocals, the 4c rescue's 2nd separation does not run, and backtrack, backing vocals and separate tracks are ignored with a warning. The 4b rescue (lead vocal) still applies.
 
 ### Fixed
 
 - **Rescue that squeezed the whole lyrics into one stretch:** when the isolated lead vocal comes out almost silent, Whisper's realignment with no anchors could win the rescue and the arbitration for having "zero interpolated words" (Blood On The Dance Floor with Roformer: `w_1s` 0.74 → 0.02). With fewer than 5% anchored words, realigned words now count as unmeasured. No song changes in the production Demucs caches.
-
-### Fixed
-
 - **MIDI keyboard connected twice:** the automatic connection when opening the Review and a click on "MIDI keyboard" at the same time (or React's double effect in `tauri dev`) opened the keyboard twice, and the first pair of listeners stayed alive with no way to close it (each key arrived twice). A connection in progress now ignores the second request.
 - **Undo after recording with `R`:** the recording pass kept a single undo point at the 1st changed note; a manual edit in the middle of the pass (drag, split, undo...) then shared the same `Ctrl+Z` with the notes recorded after it. Now, after any other edit, undo or redo, the next recorded note opens a new undo point.
 

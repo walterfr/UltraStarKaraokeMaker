@@ -27,12 +27,13 @@ combinado do Demucs, que não foi testado/validado nesta troca.
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 from .i18n import t
-from .proc_utils import run_subprocess
+from .proc_utils import ffmpeg_exe, run_subprocess
 
 # Modelo "karaoke" da comunidade UVR (MelBand Roformer, treinado
 # especificamente pra separar voz PRINCIPAL de vozes de apoio/coro/harmonia
@@ -129,6 +130,29 @@ def separate_vocals(
     if not vocals.exists() or not instrumental.exists():
         raise RuntimeError(t("separate.no_stems", path=result_dir))
 
+    return Stems(vocals=vocals, instrumental=instrumental)
+
+
+def vocals_only_stems(input_wav: Path, out_dir: Path) -> Stems:
+    """
+    I4 (opt-in "a entrada já é voz isolada"): Stems sem rodar separação.
+
+    vocals = cópia da entrada; instrumental = SILÊNCIO da mesma duração. Por
+    que silêncio e não o próprio áudio: o instrumental é o que a entrada tem
+    além da voz - nada. Com o áudio repetido ali, o song.ogg do YARG tocaria a
+    voz junto com o vocals.ogg (voz dobrada) e um [INSTR] sairia com voz. O
+    run_pipeline desliga backtrack/harmonias/stems nesse modo (dariam pacote
+    mudo ou repetido) e mede BPM/tom na voz, porque silêncio não tem batida.
+
+    Grava direto em out_dir/vocals.wav: é o 1º lugar onde a Revisão procura o
+    stem vocal (main.rs), então ele vence stems do Demucs de uma geração
+    anterior na mesma pasta.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    vocals = out_dir / "vocals.wav"
+    instrumental = out_dir / "no_vocals.wav"
+    shutil.copy(input_wav, vocals)
+    run_subprocess([ffmpeg_exe(), "-y", "-i", str(input_wav), "-af", "volume=0", str(instrumental)])
     return Stems(vocals=vocals, instrumental=instrumental)
 
 

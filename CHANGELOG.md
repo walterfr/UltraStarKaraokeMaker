@@ -18,13 +18,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
   - Simulado nos caches do seed-set (55 músicas, emissões guardadas, CPU; `eval/anchor_sim.py`): ancorando a 1ª linha a mais de 1 s do gold e a próxima linha boa, nas 66 linhas entre as âncoras (39 músicas) o erro mediano de início cai de 1,07 s para 0,09 s; linhas a mais de 1 s do gold, 53% → 14%; 34 melhoram e 2 pioram mais de 0,3 s (as duas já erravam mais de 6 s).
 - **Aviso de refrão que falta na letra (C5):** quando há um trecho longo com voz sem nenhuma palavra da letra e um par de linhas da letra encaixa ali, o log da geração avisa o minuto e as linhas, pedindo para escrever a repetição por extenso. Só avisa, não muda o alinhamento. Simulado: acusa 53–65% das letras com o refrão omitido, com 7% de alarme falso em letras completas.
 - **`.lrc` com folga (C3, desligado por padrão):** modo em que cada linha do `.lrc` vira âncora com tolerância de 1 s num único alinhamento global, em vez de cortar a música em blocos no horário exato. Fica atrás de `LRC_MODE` até a medição do app inteiro.
+- **Vídeo local vira o fundo (I3):** escolher um arquivo de vídeo (mp4, mkv, webm, mov) como fonte agora inclui o próprio vídeo no pacote como `#VIDEO`, copiado como está (sem transcodificar), sem `#VIDEOGAP` (áudio e vídeo são a mesma gravação) e sem baixar videoclipe do YouTube. "É vídeo" é decidido pelo ffprobe ignorando a capa embutida (`attached_pic`): mp3/m4a/flac com capa continuam sendo só áudio.
+- **"A entrada já é só a voz" (I4):** para a cappella ou faixa de voz exportada de um projeto, a caixa (por música, nunca salva como padrão) ou `--skip-separation` na CLI pula a separação. O instrumental vira silêncio da mesma duração (no YARG o `song.ogg` sai mudo e a voz fica só no `vocals.ogg`), BPM e tom são medidos na voz, a 2ª separação do resgate 4c não roda e backtrack, vozes de apoio e faixas separadas são ignorados com aviso. O resgate 4b (voz principal) segue valendo.
 
 ### Corrigido
 
 - **Resgate que espremia a letra inteira num trecho:** quando a voz principal isolada sai quase muda, o realinhamento do Whisper sem nenhuma âncora podia vencer o resgate e a arbitragem por ter "zero palavras interpoladas" (Blood On The Dance Floor com o Roformer: `w_1s` 0,74 → 0,02). Com menos de 5% de palavras ancoradas, as realinhadas agora contam como não medidas. Nos caches do Demucs de produção nenhuma música muda.
-
-### Corrigido
-
 - **Teclado MIDI conectado duas vezes:** a conexão automática ao abrir a Revisão e um clique em "Teclado MIDI" ao mesmo tempo (ou o duplo efeito do React no `tauri dev`) abriam o teclado duas vezes, e o primeiro par de escutas ficava vivo sem jeito de fechar (cada tecla chegava em dobro). Agora uma conexão em andamento ignora o segundo pedido.
 - **Desfazer depois de gravar com `R`:** o passe de gravação guardava um único ponto de desfazer na 1ª nota mudada; uma edição feita à mão no meio do passe (arrastar, dividir, desfazer...) passava a dividir o mesmo `Ctrl+Z` com as notas gravadas depois dela. Agora, depois de qualquer outra edição, desfazer ou refazer, a próxima nota gravada abre um ponto de desfazer novo.
 
