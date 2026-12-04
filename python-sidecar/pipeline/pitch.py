@@ -62,9 +62,18 @@ Só o threshold mudou de escala: o F0 é praticamente o mesmo.
 OBS: a 0.2.0 também passou a devolver `timestamps` no INÍCIO do quadro (a
 0.1.2 devolvia o centro) - 8 ms de diferença, irrelevante para o UltraStar.
 
-NOTA para canto: fmin/fmax padrão (46.875-2093.75 Hz, G1 a C7) já cobre bem
-a faixa vocal humana em canto. Se detectar oitava errada com frequência,
-considere restringir a faixa pra tessitura conhecida do cantor.
+FAIXA (I1, 04/12/2026): o padrão é 65-1050 Hz (C2-C6), não a faixa inteira
+do modelo (46.875-2093.75 Hz, G1-C7); ideia do UltraSinger PR #334. Medido
+com `eval/pitch_key_sweep.py` nas 55 do seed-set (stems do run 2_6_1, métrica
+do harness dentro das notas do gold): corr de contorno média/mediana
+0,688/0,792 -> 0,721/0,834, 20 músicas melhoram > 0,02 e nenhuma piora;
+±2 st mod 12 empata (0,815/0,887 -> 0,815/0,887, pior caso -0,017). O ganho
+vem de 0,5% dos quadros vozeados (> 1050 Hz, harmônico/grito travado) que
+viravam notas absurdas (The Smiths 0,538 -> 0,905). O teto não corta soprano
+que conte: 862 notas do gold acima de C6 em 11 músicas, nenhuma piora (o jogo
+compara mod 12). Passar a faixa ao modelo ou zerar a confiança fora dela dá o
+mesmo (0,722/0,833). Voto ponderado pela confiança no lugar da mediana: NO-GO
+(corr 0,670/0,758, mod 12 3 melhoram x 10 pioram).
 """
 
 from __future__ import annotations
@@ -181,8 +190,8 @@ class PitchExtractor:
         # na 0.2 isso descarta a maior parte dos quadros bons de canto. Fica
         # acima do corte de 0.5 do build_song.py (confiança média -> ":"/"F"),
         # então uma nota só vira "F" quando não tem NENHUM quadro vozeado.
-        fmin: float = 46.875,
-        fmax: float = 2093.75,
+        fmin: float = 65.0,    # C2 - faixa medida (I1), ver FAIXA no topo
+        fmax: float = 1050.0,  # C6
     ):
         from swift_f0 import SwiftF0
 

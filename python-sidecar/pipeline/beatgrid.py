@@ -246,6 +246,12 @@ def detect_musical_key(
     Detecta o tom musical de um arquivo de áudio (idealmente o mix ou
     instrumental) analisando até os primeiros `duration_s` segundos.
     Falhas retornam None sem interromper o pipeline.
+
+    I2 (04/12/2026), NO-GO: música inteira sem quadros com RMS < 1e-3
+    (UltraSinger PR #333) muda o tom em 12/55 do seed-set e não ganha contra
+    o tom da melodia do gold (igual 29 -> 28, mesma armadura 32 -> 32), com
+    CQT da música toda em vez de 90 s. Nenhum chart da gold tem #KEY.
+    Medição em `eval/pitch_key_sweep.py`.
     """
     try:
         import librosa
