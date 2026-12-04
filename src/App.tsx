@@ -46,6 +46,8 @@ import QueuePanel from "./app/QueuePanel";
 import StepsCard, { STEP_KEYS } from "./app/StepsCard";
 import ResultSummary from "./app/ResultSummary";
 import { appWindow, useWindowState } from "./app/appWindow";
+import AppHeader from "./app/AppHeader";
+import SetupStatus from "./app/SetupStatus";
 
 // USKMaker - tela principal.
 //
@@ -70,7 +72,7 @@ const LYRIC_CHECKS: { pattern: RegExp; key: StrKey }[] = [
 ];
 
 function App() {
-  const { t, lang, setLang } = useI18n();
+  const { t, lang } = useI18n();
   const saved = useMemo(loadSettings, []);
   const [sourceMode, setSourceMode] = useState<SourceMode>(saved.sourceMode ?? "youtube");
   const [youtubeUrl, setYoutubeUrl] = useState("");
@@ -1287,121 +1289,30 @@ function App() {
         />
       )}
 
-      <header className="app-header">
-        <div className="header-left">
-          <LogoMark size={22} />
-          <h1>USKMaker</h1>
-          {env && envProblems.length === 0 && (
-            <div className="env-chips" title={t("subtitle")}>
-              <span className="chip ok">✓ {t("envAI")}</span>
-              <span className="chip ok">✓ ffmpeg{env.vorbisOk ? " · vorbis" : ""}</span>
-              <span className={!env.gpuName ? "chip muted" : cudaOk === false ? "chip warn" : "chip gpu"}>
-                {!env.gpuName
-                  ? t("envNoGpu")
-                  : cudaOk === false
-                    ? t(env.gpuVendor === "amd" ? "envGpuNoRocm" : "envGpuNoCuda", { name: env.gpuName })
-                    : t("envGpu", { name: env.gpuName })}
-              </span>
-            </div>
-          )}
-        </div>
-        <div className="header-actions">
-          {availableUpdate && (
-            <button
-              className="mini-button ota-button"
-              onClick={installOtaUpdate}
-              disabled={isRunning || settingUp || otaInstalling}
-              title={t("otaUpdateTip", { version: availableUpdate.version })}
-            >
-              {otaInstalling ? (
-                <>
-                  <span className="spinner" /> {t("otaInstalling", { pct: String(otaProgress) })}
-                </>
-              ) : (
-                `⬆ ${t("otaUpdateBtn", { version: availableUpdate.version })}`
-              )}
-            </button>
-          )}
-          {env && envProblems.length === 0 && (
-            <button
-              className="mini-button"
-              onClick={() => handleSetup("update")}
-              disabled={isRunning || settingUp}
-              title={t("updateHint")}
-            >
-              {t("updateButton")}
-            </button>
-          )}
-          <button className="mini-button" onClick={pickPackageToReview} disabled={isRunning}>
-            {t("reviewExisting")}
-          </button>
-          <div className="lang-toggle" role="group" aria-label="Idioma / Language">
-            <button className={lang === "pt" ? "active" : ""} onClick={() => setLang("pt")}>
-              PT
-            </button>
-            <button className={lang === "en" ? "active" : ""} onClick={() => setLang("en")}>
-              EN
-            </button>
-          </div>
-          <button className="info-button" title={t("infoButtonTitle")} onClick={() => setShowAbout(true)}>
-            i
-          </button>
-        </div>
-      </header>
-      {envProblems.length > 0 && (
-        <div className="error-box env-problems">
-          <strong>{t("envIncomplete")}</strong>
-          <ul>
-            {envProblems.map((p, i) => (
-              <li key={i}>{p}</li>
-            ))}
-          </ul>
-          {!settingUp ? (
-            <>
-              <button className="submit-button compact" onClick={() => handleSetup("setup")}>
-                {t("setupButton")}
-              </button>
-              <p className="field-hint">{t("setupHint")}</p>
-            </>
-          ) : (
-            <div className="setup-progress">
-              <p>
-                <span className="spinner" /> {t("setupRunning")}
-              </p>
-              <div className="setup-log">
-                {setupLog.slice(-14).map((l, i) => (
-                  <div key={i}>{l}</div>
-                ))}
-              </div>
-            </div>
-          )}
-          {setupError && (
-            <p className="lyrics-warning">
-              ⚠ {t("setupErrorPrefix")} {setupError}
-            </p>
-          )}
-        </div>
-      )}
-      {settingUp && setupMode === "update" && (
-        <div className="info-box setup-progress">
-          <p>
-            <span className="spinner" /> {t("updateRunning")}
-          </p>
-          <div className="setup-log">
-            {setupLog.slice(-14).map((l, i) => (
-              <div key={i}>{l}</div>
-            ))}
-          </div>
-        </div>
-      )}
-      {setupError && setupMode === "update" && !settingUp && (
-        <div className="error-box">
-          {t("updateErrorPrefix")} {setupError}
-        </div>
-      )}
-      {setupDone && env?.sidecarOk && (
-        <div className="info-box">{setupMode === "update" ? t("updateDone") : t("setupDone")}</div>
-      )}
+      <AppHeader
+        env={env}
+        envProblems={envProblems}
+        cudaOk={cudaOk}
+        availableUpdate={availableUpdate}
+        otaInstalling={otaInstalling}
+        otaProgress={otaProgress}
+        isRunning={isRunning}
+        settingUp={settingUp}
+        onInstallOta={installOtaUpdate}
+        onUpdateEnv={() => handleSetup("update")}
+        onReviewExisting={pickPackageToReview}
+        onAbout={() => setShowAbout(true)}
+      />
+      <SetupStatus
+        env={env}
+        envProblems={envProblems}
+        settingUp={settingUp}
+        setupMode={setupMode}
+        setupLog={setupLog}
+        setupError={setupError}
+        setupDone={setupDone}
+        onSetup={() => handleSetup("setup")}
+      />
 
       <div className="workspace">
       <section className={`ws-left${isRunning ? " dim" : ""}`}>
