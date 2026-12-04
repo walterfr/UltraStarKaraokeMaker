@@ -108,6 +108,53 @@ def fix_rounding_overlaps(notes: list[Note]) -> list[Note]:
     return notes
 
 
+MIN_NOTE_GAP_BEATS = 1
+
+
+def ensure_min_note_gap(
+    notes: list[Note],
+    min_gap_beats: int = MIN_NOTE_GAP_BEATS,
+) -> list[Note]:
+    """
+    Garante ao menos `min_gap_beats` beats de folga entre notas consecutivas da
+    mesma trilha de cantor, encurtando só o fim da nota anterior quando ela tem
+    duração >= 2 (nunca desloca `start_beat` nem encurta nota de 1 beat).
+
+    Por que existe (04/12/2026): nos jogos UltraStar clássicos a janela de
+    detecção de pitch não é centralizada dentro da nota — notas coladas
+    (gap = 0) contaminam o início da próxima nota com o pitch da anterior, além
+    de deixar margem de calibração menor ao cantar. Medido em 1.967 charts
+    humanos do USDB (622.827 pares): 68,1% deixam >= 1 beat entre todas as
+    notas (mediana de gap=0 por chart = 0,0%; só 4,3% entre palavras e 3,7%
+    antes de "~").
+    """
+    if min_gap_beats <= 0 or len(notes) < 2:
+        return notes
+
+    has_duet = any(n.singer in (1, 2, 3) for n in notes)
+    tracks = (
+        [
+            [n for n in notes if n.singer in (1, 3)],
+            [n for n in notes if n.singer in (2, 3)],
+        ]
+        if has_duet
+        else [notes]
+    )
+
+    for track in tracks:
+        for cur, nxt in zip(track, track[1:]):
+            if nxt.start_beat < cur.start_beat:
+                continue  # inversão vinda de antes; preservada para o validador
+            current_end = cur.start_beat + cur.duration_beats
+            shortfall = min_gap_beats - (nxt.start_beat - current_end)
+            if shortfall > 0:
+                shrink = min(shortfall, cur.duration_beats - 1)
+                if shrink > 0:
+                    cur.duration_beats -= shrink
+
+    return notes
+
+
 def allocate_syllable_durations(
     track: PitchTrack,
     num_syllables: int,
@@ -981,6 +1028,7 @@ def build_notes(
         max_gap_beats=max(1, round(MELISMA_MIN_EXTENSION_S * grid.bpm * 4 / 60.0)),
     )
     phrase_breaks = merge_short_connected_lines(notes, phrase_breaks, grid)
+    notes = ensure_min_note_gap(notes)
     notes = apply_golden_notes(notes, min_duration_beats=golden_min_beats(grid))
 
     return notes, phrase_breaks

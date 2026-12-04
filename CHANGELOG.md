@@ -4,6 +4,12 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Não lançado]
+
+### Alterado
+
+- **Folga mínima de 1 beat entre notas:** notas consecutivas da mesma trilha de cantor que saíam coladas (`gap = 0`) agora mantêm ao menos 1 beat de intervalo, encurtando apenas o final da nota anterior quando ela tem duração ≥ 2 beats — nenhum início (`start_beat`) é deslocado e notas de 1 beat ficam intactas. Evita que a janela de detecção de pitch nos jogos UltraStar herde o tom da nota anterior e melhora a tolerância de tempo ao cantar (medido em 1.967 charts humanos do USDB: 68,1% deixam ≥ 1 beat em todas as notas, mediana de `gap = 0` igual a 0,0%).
+
 ## [2.12.0] - 2026-12-04
 
 Sincronia: fusão por linha com o Whisper, `.lrc` do LRCLIB com folga, aviso de refrão faltando e âncora manual na Revisão; pitch na faixa C2–C6; vídeo local como fundo.

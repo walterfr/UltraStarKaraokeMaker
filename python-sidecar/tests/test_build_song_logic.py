@@ -653,3 +653,73 @@ def test_build_song_sets_creator():
     assert song.creator == "USKMaker v0.24.1"
     assert "#CREATOR:USKMaker v0.24.1" in song.to_txt()
 
+
+# ---------------------------------------------------------------------------
+# ensure_min_note_gap
+# ---------------------------------------------------------------------------
+
+from pipeline.build_song import ensure_min_note_gap  # noqa: E402
+
+
+def test_ensure_min_note_gap_trims_previous_note_without_shifting_starts():
+    """
+    Trava a folga minima de 1 beat entre notas consecutivas (04/12/2026).
+    Medido em 1.967 charts humanos do USDB (622.827 pares): 68,1% deixam
+    >= 1 beat entre todas as notas (mediana de gap=0 = 0,0%; 4,3% entre
+    palavras e 3,7% antes de "~"). Evita contaminacao da janela de pitch
+    em jogos UltraStar classicos sem deslocar nenhum start_beat.
+    """
+    notes = _beats([(0, 4), (4, 5), (9, 3)])
+    ensure_min_note_gap(notes)
+    assert _spans(notes) == [(0, 3), (4, 4), (9, 3)]
+
+
+def test_ensure_min_note_gap_preserves_one_beat_notes_and_starts():
+    notes = _beats([(0, 1), (1, 4)])
+    ensure_min_note_gap(notes)
+    assert _spans(notes) == [(0, 1), (1, 4)]
+
+
+def test_ensure_min_note_gap_keeps_existing_gaps_untouched():
+    notes = _beats([(0, 3), (4, 3), (9, 4)])
+    ensure_min_note_gap(notes)
+    assert _spans(notes) == [(0, 3), (4, 3), (9, 4)]
+
+
+def test_ensure_min_note_gap_leaves_out_of_order_notes_untouched():
+    notes = _beats([(10, 4), (5, 4)])
+    ensure_min_note_gap(notes)
+    assert _spans(notes) == [(10, 4), (5, 4)]
+
+
+def test_ensure_min_note_gap_separates_duet_tracks_and_is_idempotent_on_both():
+    def _dn(start, dur, singer):
+        return Note(start_beat=start, duration_beats=dur, pitch=0, text="la", singer=singer)
+
+    # P1 encostando em P2 NAO encurta P1; P1 encostando em P1 encurta;
+    # nota "ambos" (3) encostando em P1 e P2 encurta apenas 1 beat.
+    notes = [
+        _dn(0, 4, 1),   # termina em 4, onde P2 começa -> fica 4
+        _dn(4, 4, 2),   # P2 termina em 8
+        _dn(8, 4, 1),   # P1 termina em 12, onde P1 seguinte começa -> vira 3
+        _dn(12, 4, 1),  # P1 termina em 16, onde "ambos" começa -> vira 3
+        _dn(16, 4, 3),  # "ambos" termina em 20, onde P1 e P2 começam -> vira 3 (nao 2)
+        _dn(20, 4, 1),
+        _dn(20, 4, 2),
+    ]
+    ensure_min_note_gap(notes)
+    assert _spans(notes) == [(0, 4), (4, 4), (8, 3), (12, 3), (16, 3), (20, 4), (20, 4)]
+
+
+def test_build_notes_leaves_at_least_one_beat_between_syllables():
+    word_timings = [
+        _wt("banana", 0.0, 0.6),
+        _wt("recorrer", 0.6, 1.2, is_line_end=True),
+    ]
+    grid = BeatGrid(bpm=300.0)
+    notes, _ = build_notes(word_timings, Path("dummy.wav"), grid, 0, _StubPitchExtractor(), language="pt")
+    assert len(notes) >= 4
+    for cur, nxt in zip(notes, notes[1:]):
+        assert nxt.start_beat - (cur.start_beat + cur.duration_beats) >= 1
+
+

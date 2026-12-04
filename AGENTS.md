@@ -51,6 +51,7 @@
 - **Decisões medidas do pipeline**:
   - `#BPM` automático fica na faixa `[200, 400)` (unidade de resolução da grade); BPM manual informado pelo usuário é literal.
   - Notas de continuação com texto `~` seguem o padrão do editor oficial.
+  - **Folga mínima de 1 beat entre notas (`ensure_min_note_gap`)** em `python-sidecar/pipeline/build_song.py`: quando duas notas adjacentes da mesma trilha se encostam (`gap = 0`), encurta apenas o fim da nota anterior quando `duration_beats >= 2`, preservando sempre `start_beat` e duração mínima de 1 beat.
   - O alinhador padrão de produção é o CTC global com `MMS_FA` (`DEFAULT_ALIGNER = "ctc"` em `python-sidecar/main.py`, resgate 4b em `> 0.20` e fallback para Whisper em `> 0.35`). Confirmado em escala (`n=55`, mesmos stems do baseline): reduz colapsos catastróficos (`w_1s < 0,50`) de 7 para 3 e corta o erro médio de início em 75% (`2315 ms -> 576 ms`; mediana `84,0 -> 79,2 ms`), acionando fallback Whisper em apenas 4/55 músicas.
     - **Mas não domina o Whisper música a música**: em 54 pares, 11 melhoram e 13 pioram mais de 0,05 em `w_1s` (delta mediano 0). Ganha nas catástrofes e perde em músicas que já iam bem (Coldplay "The Hardest Part" 0,975→0,736; RHCP "Under The Bridge" 0,807→0,596; Florence "You've Got The Love" 0,940→0,777). Ver "Próximos passos", item 1.
 
@@ -137,6 +138,8 @@ Esta seção junta o que estava só na memória privada do Claude Code, para qua
 - **Loudness normalization (EBU R128) antes do Whisper: não muda a transcrição** (caso Supergrass, 17/07).
 - **Seletor CTC × Whisper por música bateu no teto** (+0,036 do oráculo). O ganho que sobra está no nível de linha e em avisar a linha certa (B1/B2/C7).
 - **Auditoria de 13/11 (anatomia do erro, n=51)**: 14% das palavras erram mais de 1 s, em rajadas (52% em sequências de 20+ palavras, mediana 8,6 s, 76% atrasadas: deslocamento de seção, não jitter). Refrão repetido erra 19,7% contra 8,2%. Viés nas palavras certas −32 ms: não mexer.
+- **Folga mínima de 1 beat entre notas (`ensure_min_note_gap`, 04/12)**: medido em 1.967 charts humanos do USDB (622.827 pares) — 68,1% deixam `≥ 1 beat` entre todas as notas (mediana de `gap=0` = 0,0%; 4,3% entre palavras; 3,7% antes de `~`). Evita contaminação da janela de pitch em jogos UltraStar clássicos e dá folga de calibração sem alterar nenhum onset.
+- **3+ vozes / extensão USCE: não agora (04/12)**: I5 já deu NO-GO para diarização automática de duetos; a spec oficial UltraStar v1.0.0 só define `P1`/`P2`, vozes extras podem ser filtradas no USDB e `P3:` hoje é alias de "ambos" no parser. Só revisitar se houver spec oficial ou demanda concreta.
 
 ### Colaborador externo
 
