@@ -135,3 +135,10 @@ export class BufferPlayer implements ReviewAudio {
     src.disconnect();
   }
 }
+
+/** MIME do áudio do pacote, para a blob: URL do player (ogg/mp3/wav/m4a). */
+export function audioMimeType(path: string): string {
+  const ext = path.split(".").pop()?.toLowerCase() ?? "";
+  const types: Record<string, string> = { ogg: "audio/ogg", mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", flac: "audio/flac" };
+  return types[ext] ?? "audio/mpeg";
+}

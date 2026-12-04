@@ -1,0 +1,297 @@
+//! Comandos de uma chamada só, fora do servidor persistente da geração:
+//! scripts avulsos do sidecar (vídeo, repitch, realinhamento C6, dados do
+//! vídeo, yt-dlp, NetEase, assets do pacote) e leitura de tags do áudio.
+//! Extraídos de main.rs sem mudança de lógica.
+
+use std::path::PathBuf;
+use tokio::process::Command;
+use uskmaker_core::Song;
+
+#[cfg(windows)]
+use crate::platform::CREATE_NO_WINDOW;
+use crate::{resolve_sidecar, tr, tr_err, YT_COOKIES_ENV};
+
+/// Refaz o .mp4 de karaokê de um pacote JÁ gerado, a partir do song_data.json
+/// atual da pasta. NÃO roda IA: leva segundos, não minutos.
+///
+/// POR QUE EXISTE: o save_song da tela de revisão grava o song_data.json
+/// corrigido e reescreve o .txt - e só. O vídeo ficava com os tempos ANTIGOS,
+/// silenciosamente. Sem este comando, aplicar um ajuste de meio segundo na
+/// revisão obrigava a reprocessar a música inteira (Demucs + WhisperX) só para
+/// refazer um passo que não depende de nada disso.
+#[tauri::command]
+pub async fn regenerate_video(app: tauri::AppHandle, out_dir: String, lang: String) -> Result<String, String> {
+    let (code_dir, python) = resolve_sidecar(&app, &lang)?;
+    let mut cmd = Command::new(&python);
+    // -m pipeline.video_export com cwd no código do sidecar: mesma forma como
+    // o resto da pipeline é invocada, então importações relativas funcionam.
+    cmd.arg("-m").arg("pipeline.video_export").arg("--dir").arg(&out_dir);
+    cmd.current_dir(&code_dir);
+    // As mensagens de erro do video_export (a última linha do stderr vira o
+    // erro na tela, abaixo) já existem em pt/en e escolhem o idioma por
+    // USKMAKER_LANG - só faltava o app passar a escolha do usuário. Sem isto
+    // valia o locale da máquina, que pode não bater com a interface.
+    cmd.env("USKMAKER_LANG", &lang);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    match cmd.output().await {
+        Ok(out) if out.status.success() => {
+            Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+        }
+        // O sidecar já devolve mensagem no idioma da interface para os casos
+        // previstos (song_data.json ausente, áudio ausente, ffmpeg sem libass).
+        Ok(out) => {
+            let err = String::from_utf8_lossy(&out.stderr);
+            let last = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("");
+            Err(last.to_string())
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Re-extrai os pitches das notas a partir do áudio vocal do pacote (SwiftF0)
+/// e calcula o Score de Aderência Vocal (0-10.000 pts) antes e depois.
+#[tauri::command]
+pub async fn repitch_song(
+    app: tauri::AppHandle,
+    out_dir: String,
+    song: Song,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    let (code_dir, python) = resolve_sidecar(&app, &lang)?;
+    let dir = PathBuf::from(&out_dir);
+    let temp_in = dir.join("_repitch_in.json");
+    let json = serde_json::to_string_pretty(&song)
+        .map_err(|e| tr_err(&lang, "json_serialize", &e))?;
+    std::fs::write(&temp_in, json).map_err(|e| {
+        tr(&lang, "write_file")
+            .replace("{path}", &temp_in.display().to_string())
+            .replace("{err}", &e.to_string())
+    })?;
+
+    let mut cmd = Command::new(&python);
+    cmd.arg("-m").arg("pipeline.repitch").arg("--dir").arg(&out_dir);
+    cmd.current_dir(&code_dir);
+    cmd.env("USKMAKER_LANG", &lang);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let output = cmd.output().await;
+    let _ = std::fs::remove_file(&temp_in);
+
+    match output {
+        Ok(out) if out.status.success() => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let last_json = stdout
+                .lines()
+                .rev()
+                .find(|l| l.trim().starts_with('{'))
+                .unwrap_or(stdout.trim());
+            serde_json::from_str(last_json).map_err(|e| e.to_string())
+        }
+        Ok(out) => {
+            let err = String::from_utf8_lossy(&out.stderr);
+            let last = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("");
+            Err(last.to_string())
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Realinha pelo CTC só o trecho entre as âncoras que o usuário marcou na
+/// revisão (item C6; ver python-sidecar/pipeline/realign.py). Recebe a música
+/// ATUAL da tela (com as edições não salvas) e devolve
+/// {notes, phrase_breaks_after_index, lines}; a tela aplica com desfazer.
+#[tauri::command]
+pub async fn realign_song(
+    app: tauri::AppHandle,
+    out_dir: String,
+    song: Song,
+    anchors: serde_json::Value,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    let (code_dir, python) = resolve_sidecar(&app, &lang)?;
+    let temp_in = PathBuf::from(&out_dir).join("_realign_in.json");
+    let json = serde_json::to_string(&serde_json::json!({ "song": song, "anchors": anchors }))
+        .map_err(|e| tr_err(&lang, "json_serialize", &e))?;
+    std::fs::write(&temp_in, json).map_err(|e| {
+        tr(&lang, "write_file")
+            .replace("{path}", &temp_in.display().to_string())
+            .replace("{err}", &e.to_string())
+    })?;
+
+    let mut cmd = Command::new(&python);
+    cmd.arg("-m").arg("pipeline.realign").arg("--dir").arg(&out_dir);
+    cmd.current_dir(&code_dir);
+    cmd.env("USKMAKER_LANG", &lang);
+    // mesmo motivo do spawn da geração: log do Python em UTF-8 no Windows
+    cmd.env("PYTHONUTF8", "1");
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let output = cmd.output().await;
+    let _ = std::fs::remove_file(&temp_in);
+
+    match output {
+        Ok(out) if out.status.success() => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let last_json = stdout
+                .lines()
+                .rev()
+                .find(|l| l.trim().starts_with('{'))
+                .unwrap_or(stdout.trim());
+            serde_json::from_str(last_json).map_err(|e| e.to_string())
+        }
+        Ok(out) => {
+            let err = String::from_utf8_lossy(&out.stderr);
+            let last = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("");
+            Err(last.to_string())
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Metadados de um vídeo do YouTube SEM baixar nada: artista, título e -
+/// principalmente - a DURAÇÃO, que é o que permite escolher o registro certo
+/// entre as dezenas que o LRCLIB costuma ter para a mesma música.
+/// Irmão do read_audio_tags (arquivo local); mesma promessa de nunca falhar
+/// ruidosamente - devolve {} e a interface segue como antes.
+/// `async` + tokio: um comando Tauri sem `async` roda na THREAD PRINCIPAL, a
+/// mesma que desenha a janela - esperar o Python aqui congelava a interface
+/// enquanto o YouTube respondia (segundos; um download de vídeo, bem mais).
+#[tauri::command]
+pub async fn fetch_video_info(
+    app: tauri::AppHandle,
+    url: String,
+    lang: String,
+    yt_cookies_browser: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let (code_dir, python_exe) = resolve_sidecar(&app, &lang)?;
+    let script = code_dir.join("read_video_info.py");
+
+    let mut cmd = Command::new(&python_exe);
+    cmd.arg(&script).arg(&url);
+    if let Some(b) = yt_cookies_browser.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
+        cmd.env(YT_COOKIES_ENV, b);
+    }
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let output = cmd.output().await.map_err(|e| e.to_string())?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    Ok(serde_json::from_str(stdout.trim()).unwrap_or_else(|_| serde_json::json!({})))
+}
+
+/// Mantém o yt-dlp em dia. Chamado ao abrir o app, em segundo plano.
+///
+/// O yt-dlp envelhece rápido - o YouTube muda e o download quebra até sair
+/// versão nova, e a instalada não se atualiza sozinha. O script preserva o
+/// CANAL instalado (estável ou teste): quem está no de teste está lá porque o
+/// estável estava quebrado, e "atualizar para o último estável" seria um
+/// downgrade que devolve o erro já resolvido.
+#[tauri::command]
+pub async fn update_ytdlp(app: tauri::AppHandle, lang: String) -> Result<serde_json::Value, String> {
+    let (code_dir, python_exe) = resolve_sidecar(&app, &lang)?;
+    let script = code_dir.join("update_ytdlp.py");
+
+    let mut cmd = Command::new(&python_exe);
+    cmd.arg(&script);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    match cmd.output().await {
+        Ok(out) => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            Ok(serde_json::from_str(stdout.trim())
+                .unwrap_or_else(|_| serde_json::json!({"ok": false, "changed": false})))
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+
+/// Busca letra sincronizada (.lrc) na NetEase Cloud Music como fallback quando o LRCLIB
+/// não encontrar a faixa. Usa script leve `fetch_netease_lyrics.py` (só urllib).
+#[tauri::command]
+pub async fn fetch_netease_lyrics(
+    app: tauri::AppHandle,
+    artist: String,
+    title: String,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    let (code_dir, python_exe) = resolve_sidecar(&app, &lang)?;
+    let script = code_dir.join("fetch_netease_lyrics.py");
+
+    let mut cmd = Command::new(&python_exe);
+    cmd.arg(&script).arg(&artist).arg(&title);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    match cmd.output().await {
+        Ok(out) => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            Ok(serde_json::from_str(stdout.trim())
+                .unwrap_or_else(|_| serde_json::json!({"ok": false})))
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+/// Lê as tags básicas (título/artista/álbum/ano/gênero) de um arquivo de
+/// áudio local, para o app pré-preencher o formulário ao selecionar o arquivo.
+/// Lê nativamente em Rust via lofty (uskmaker-core) em thread separada com tokio,
+/// instantâneo (~2 ms) e sem exigir o Python ou sidecar configurado.
+#[tauri::command]
+pub async fn read_audio_tags(
+    _app: tauri::AppHandle,
+    path: String,
+    _lang: String,
+) -> Result<serde_json::Value, String> {
+    let p = path.clone();
+    let tags = tokio::task::spawn_blocking(move || {
+        uskmaker_core::read_audio_tags(&p)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    Ok(serde_json::to_value(tags).unwrap_or_else(|_| serde_json::json!({})))
+}
+
+/// Baixa os assets faltantes (capa/fundo/vídeo) de um pacote já existente.
+/// Roda o script leve `fetch_assets.py` (só rede, sem GPU/sidecar). `want` é
+/// "cover,bg,video" (subconjunto). Devolve o JSON do script
+/// ({cover,bg,video,errors}); a UI mostra o que veio e o que falhou.
+/// `async` + tokio: um comando Tauri sem `async` roda na THREAD PRINCIPAL, a
+/// mesma que desenha a janela - esperar o Python aqui congelava a interface
+/// enquanto o YouTube respondia (segundos; um download de vídeo, bem mais).
+#[tauri::command]
+pub async fn fetch_package_assets(
+    app: tauri::AppHandle,
+    dir: String,
+    title: String,
+    artist: String,
+    want: String,
+    lang: String,
+    yt_cookies_browser: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let (code_dir, python_exe) = resolve_sidecar(&app, &lang)?;
+    let script = code_dir.join("fetch_assets.py");
+
+    let mut cmd = Command::new(&python_exe);
+    cmd.arg(&script)
+        .arg("--out-dir").arg(&dir)
+        .arg("--title").arg(&title)
+        .arg("--artist").arg(&artist)
+        .arg("--want").arg(&want);
+    if let Some(b) = yt_cookies_browser.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
+        cmd.env(YT_COOKIES_ENV, b);
+    }
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let output = cmd.output().await.map_err(|e| tr_err(&lang, "fetch_assets", &e))?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    serde_json::from_str(stdout.trim()).map_err(|_| {
+        // Sem JSON válido: o script morreu antes de imprimir (ex.: venv/import).
+        // Devolve o stderr pra o usuário ter o que reportar.
+        let err = String::from_utf8_lossy(&output.stderr);
+        tr(&lang, "fetch_assets_failed").replace("{err}", err.trim())
+    })
+}

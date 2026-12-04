@@ -1,0 +1,58 @@
+import { useI18n } from "../i18n";
+import LogoMark from "./LogoMark";
+
+// Página "Sobre" (overlay): versão, links do projeto e formas de apoio.
+export default function AboutDialog({
+  appVersion,
+  pixCopied,
+  onCopyPix,
+  onClose,
+}: {
+  appVersion: string;
+  pixCopied: boolean;
+  onCopyPix: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="about-overlay" onClick={onClose}>
+      <div className="about-box" onClick={(e) => e.stopPropagation()}>
+        <LogoMark size={56} />
+        <h2>{t("aboutTitle")}</h2>
+        {appVersion && <p className="about-version">{t("aboutVersion", { v: appVersion })}</p>}
+        <p className="about-tagline">{t("aboutTagline")}</p>
+        <p className="about-heart">{t("aboutMadeWith")}</p>
+        <p className="about-links">
+          <a href="https://github.com/walterfr/UltraStarKaraokeMaker" target="_blank" rel="noreferrer">
+            GitHub
+          </a>
+          {" · "}
+          <a href="https://www.instagram.com/prof.walterfr" target="_blank" rel="noreferrer">
+            @prof.walterfr
+          </a>
+        </p>
+        <p className="about-support">
+          {t("aboutSupport")}{" "}
+          <a href="https://github.com/sponsors/walterfr" target="_blank" rel="noreferrer">
+            GitHub Sponsors
+          </a>
+          {" · "}
+          <a href="https://ko-fi.com/walterfr" target="_blank" rel="noreferrer">
+            Ko-fi
+          </a>
+          {" · "}
+          <a href="https://buymeacoffee.com/walterfr" target="_blank" rel="noreferrer">
+            Buy Me a Coffee
+          </a>
+          {" · "}
+          <button className="link-button" onClick={onCopyPix}>
+            {pixCopied ? t("aboutPixCopied") : t("aboutPixCopy")}
+          </button>
+        </p>
+        <button className="secondary" onClick={onClose}>
+          {t("aboutClose")}
+        </button>
+      </div>
+    </div>
+  );
+}

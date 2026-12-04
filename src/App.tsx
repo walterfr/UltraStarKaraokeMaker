@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog, ask } from "@tauri-apps/plugin-dialog";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { fetch as httpFetch } from "@tauri-apps/plugin-http";
-import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { getVersion } from "@tauri-apps/api/app";
 import { check as checkOtaUpdate, Update as OtaUpdate } from "@tauri-apps/plugin-updater";
@@ -13,53 +11,43 @@ import ReviewScreen from "./review/ReviewScreen";
 import { useI18n, StrKey } from "./i18n";
 import { isApprovedLrc } from "./review/lrcTiming";
 import { suggestLanguage } from "./langDetect";
-const appWindow = "__TAURI_INTERNALS__" in window ? getCurrentWindow() : null;
-
-// GET JSON no LRCLIB pelo plugin http do Tauri (sem CORS). O plugin da v2 segue
-// a API `fetch` padrão; este helper devolve o mesmo formato {ok,status,data}
-// do `http.fetch` da v1, para a lógica de escolha de registro não mudar.
-// Inclui retentativas automáticas com backoff curto para absorver os HTTP 503/502/504
-// intermitentes comuns na API pública do LRCLIB sem exigir novo clique do usuário.
-const LRCLIB_RETRY_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
-const LRCLIB_RETRY_DELAYS_MS = [600, 1400, 2800];
-
-async function lrclibGet<T>(
-  path: "get" | "search",
-  query: Record<string, string>
-): Promise<{ ok: boolean; status: number; data: T }> {
-  const url = `https://lrclib.net/api/${path}?${new URLSearchParams(query)}`;
-  let lastStatus = 503;
-
-  for (let attempt = 0; attempt <= LRCLIB_RETRY_DELAYS_MS.length; attempt++) {
-    if (attempt > 0) {
-      await new Promise((r) => setTimeout(r, LRCLIB_RETRY_DELAYS_MS[attempt - 1]));
-    }
-    try {
-      const resp = await httpFetch(url, {
-        method: "GET",
-        // o LRCLIB pede que clientes se identifiquem
-        headers: {
-          "Lrclib-Client": "USKMaker/2.3.0 (https://github.com/walterfr/UltraStarKaraokeMaker)",
-          "User-Agent": "USKMaker/2.3.0 (https://github.com/walterfr/UltraStarKaraokeMaker)",
-        },
-        signal: AbortSignal.timeout(12_000),
-      });
-      lastStatus = resp.status;
-      if (resp.ok) {
-        return { ok: true, status: resp.status, data: (await resp.json()) as T };
-      }
-      if (!LRCLIB_RETRY_STATUSES.has(resp.status)) {
-        return { ok: false, status: resp.status, data: undefined as T };
-      }
-    } catch (err) {
-      if (attempt === LRCLIB_RETRY_DELAYS_MS.length) {
-        throw err;
-      }
-    }
-  }
-
-  return { ok: false, status: lastStatus, data: undefined as T };
-}
+import {
+  findLyrics,
+  LRC_HARD_MARGIN_S,
+  LRC_MIN_COVERAGE,
+  lrcLastSungSecond,
+  lrcFitsAudio,
+  fmtMMSS,
+  lrcToPlain,
+} from "./app/lrclib";
+import type {
+  SourceMode,
+  PipelineResult,
+  PackageAnalysis,
+  LibrarySongItem,
+  EnvCheck,
+  QueueItem,
+  AudioTags,
+} from "./app/types";
+import {
+  SETTINGS_KEY,
+  type PersistedSettings,
+  QUEUE_KEY,
+  loadSettings,
+  parseQueueItems,
+  loadSavedQueue,
+} from "./app/storage";
+import { LANGUAGES, languageName, NON_LATIN_LANGS, ROMANIZABLE_LANGS } from "./app/languages";
+import LogoMark from "./app/LogoMark";
+import AboutDialog from "./app/AboutDialog";
+import LibraryDialog from "./app/LibraryDialog";
+import AssetPanel from "./app/AssetPanel";
+import QueuePanel from "./app/QueuePanel";
+import StepsCard, { STEP_KEYS } from "./app/StepsCard";
+import ResultSummary from "./app/ResultSummary";
+import { appWindow, useWindowState } from "./app/appWindow";
+import AppHeader from "./app/AppHeader";
+import SetupStatus from "./app/SetupStatus";
 
 // USKMaker - tela principal.
 //
@@ -69,253 +57,10 @@ async function lrclibGet<T>(
 // (preferências e janela) e resultado rico. Interface bilíngue PT/EN
 // (ver i18n.tsx) com splash e página "Sobre".
 
-type SourceMode = "youtube" | "file";
-
-interface PipelineResult {
-  txtPath: string;
-  audioPath: string;
-  outDir: string;
-  coverPath: string | null;
-  year: number | null;
-  genre: string | null;
-  notesTotal: number;
-  notesEstimated: number;
-  notesWhisperAnchored: number;
-  // Alinhamento CTC global (ctc_align.py). Ausentes em executável antigo.
-  notesCtc?: number;
-  notesCtcLow?: number;
-  // Índice das linhas a revisar (B3). Ausentes em executável antigo.
-  suspectLines?: { startS: number; text: string }[];
-  linesTotal?: number;
-}
-
-// Quantas linhas suspeitas o resumo do fim da geração lista (o resto fica na Revisão).
-const SUSPECT_INDEX_MAX = 8;
-
-// Análise de assets de um pacote na tela de revisão (comando Rust analyze_package).
-interface PackageAnalysis {
-  found: boolean;
-  source: "ours" | "txt" | "none";
-  title: string;
-  artist: string;
-  hasCover: boolean;
-  hasBg: boolean;
-  hasVideo: boolean;
-  txtPath: string | null;
-}
-
-interface LibrarySongItem {
-  dir: string;
-  title: string;
-  artist: string;
-  hasCover: boolean;
-  hasBg: boolean;
-  hasVideo: boolean;
-  source: string;
-}
-
-interface EnvCheck {
-  sidecarOk: boolean;
-  sidecarMsg: string;
-  ffmpegOk: boolean;
-  vorbisOk: boolean;
-  gpuName: string | null;
-  gpuVendor: "nvidia" | "amd" | null;
-}
-
-type QueueStatus = "pending" | "running" | "done" | "error" | "cancelled" | "skipped";
-
-interface QueueItem {
-  id: number;
-  artist: string;
-  title: string;
-  // snapshot dos dados do formulário no momento em que foi enfileirada -
-  // o mesmo objeto que run_pipeline recebe.
-  input: Record<string, unknown>;
-  status: QueueStatus;
-  result?: PipelineResult;
-  error?: string;
-  // true quando os auxiliares (inclusive song_data.json) foram apagados ao
-  // fim da fila — nesse caso a revisão manual não é mais possível.
-  cleaned?: boolean;
-}
-
 const CANCELLED_MSG = "__CANCELADO__";
 // Chave Pix "copia e cola" (BR Code, CRC16 validado) para apoio via a página Sobre.
 const PIX_PAYLOAD =
   "00020101021126400014br.gov.bcb.pix0118walterfr@gmail.com5204000053039865802BR5915WALTER REBOUCAS6009FORTALEZA62070503***63045603";
-const SETTINGS_KEY = "uskmaker-settings";
-const WINDOW_KEY = "uskmaker-window";
-
-/// Tags básicas lidas do arquivo de áudio (comando Rust read_audio_tags →
-/// read_tags.py). Todos os campos podem vir nulos.
-interface AudioTags {
-  title: string | null;
-  artist: string | null;
-  album: string | null;
-  year: number | null;
-  genre: string | null;
-  /// Duração do áudio em segundos (mostrador Música x Letra). Ausente em
-  /// sidecar antigo.
-  duration?: number | null;
-}
-
-/// Resposta do LRCLIB (https://lrclib.net/docs) - API aberta, sem chave.
-interface LrclibTrack {
-  plainLyrics: string | null;
-  syncedLyrics: string | null;
-  instrumental?: boolean;
-  trackName?: string;
-  artistName?: string;
-  albumName?: string;
-  duration?: number;
-}
-
-/// Diferença máxima de duração, em segundos, para aceitar os TEMPOS de um
-/// registro do LRCLIB como sendo desta gravação.
-///
-/// Abaixo disto é a mesma música com ripagem/codificação levemente diferente,
-/// e os tempos servem. Acima, é outra montagem - versão extendida, ao vivo,
-/// edit de rádio com um verso a menos - cujos tempos não estão "um pouco
-/// errados", estão errados de um jeito que atrapalha. Nesse caso o pipeline
-/// fica só com o texto puro, que é o comportamento de antes.
-const MAX_DURATION_DIFF_S = 15;
-
-// Espelha lrc_duration_mismatch (python-sidecar/pipeline/align.py). Os dois
-// números têm de andar juntos: se divergirem, a UI escolhe um .lrc que o
-// sidecar depois joga fora - exatamente o que queremos parar de fazer.
-const LRC_HARD_MARGIN_S = 5;
-const LRC_MIN_COVERAGE = 0.5;
-
-/**
- * Último instante REALMENTE cantado num .lrc: o maior timestamp que ainda
- * tem texto depois dele. Linhas só com timestamp (marcadores de fim ou de
- * trecho instrumental) não contam - é a mesma regra do parse_lrc do sidecar.
- *
- * POR QUE ISTO EXISTE, e não basta olhar o campo `duration` do registro:
- * o LRCLIB é colaborativo e esse campo PODE ESTAR ERRADO. Caso real
- * (2026-09-06, "Peter Murphy - Cuts You Up"): o registro 19409675 declara
- * 254,8 s - batendo com a gravação - e carrega uma letra que vai até 5:12.
- * Escolhendo pelo campo, pegávamos justamente esse; o sidecar então
- * descartava a letra e a música saía com 17 linhas espremidas em 8 segundos.
- * Os tempos DENTRO do arquivo não mentem; o metadado ao lado dele, sim.
- */
-function lrcLastSungSecond(lrc: string): number | null {
-  let last: number | null = null;
-  for (const raw of lrc.split(/\r?\n/)) {
-    const stamps = [...raw.matchAll(/\[(\d+):(\d{1,2})(?:[.:](\d{1,3}))?\]/g)];
-    if (!stamps.length) continue;
-    const tail = stamps[stamps.length - 1];
-    const after = raw.slice((tail.index ?? 0) + tail[0].length).replace(/<[^>]*>/g, '').trim();
-    if (!after) continue;
-    for (const m of stamps) {
-      const secs =
-        parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + (m[3] ? parseFloat("0." + m[3]) : 0);
-      if (last === null || secs > last) last = secs;
-    }
-  }
-  return last;
-}
-
-/** O .lrc pode ser desta gravação? Mesma regra do sidecar, aplicada ANTES. */
-function lrcFitsAudio(lrc: string, audioSeconds: number | null): boolean {
-  if (!audioSeconds || audioSeconds <= 0) return true; // sem duração não dá para julgar
-  const last = lrcLastSungSecond(lrc);
-  if (last === null) return false;
-  if (last > audioSeconds + LRC_HARD_MARGIN_S) return false;
-  return last / audioSeconds >= LRC_MIN_COVERAGE;
-}
-
-function fmtMMSS(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
-/// Converte um .lrc em letra "plana" (uma linha por frase, sem timestamps) -
-/// usado quando o LRCLIB só devolve a versão sincronizada.
-function lrcToPlain(lrc: string): string {
-  return lrc
-    .split("\n")
-    .map((l) => l.replace(/\[[^\]]*\]/g, "").replace(/<[^>]*>/g, "").trim())
-    .filter(Boolean)
-    .join("\n");
-}
-
-interface PersistedSettings {
-  sourceMode: SourceMode;
-  language: string;
-  outDir: string;
-  withVideo: boolean;
-  bgVideo: boolean;
-  cleanWork: boolean;
-  cleanExtras: boolean;
-  withStems: boolean;
-  duet: boolean;
-  backtrack: boolean;
-  keepHarmonies: boolean;
-  yargExport: boolean;
-  mp4Export: boolean;
-  midiExport: boolean;
-  whisperModel: string;
-  // Navegador de onde o yt-dlp lê os cookies do YouTube ("" = desligado).
-  ytCookiesBrowser: string;
-  romanize: boolean;
-  strictLrc?: boolean;
-  // C7 é padrão com GPU desde 03/12. Chave nova (a antiga guardava o `false` do
-  // padrão velho); ausente = automático: ligado só se o torch vê a GPU.
-  verifyAlignmentOn?: boolean;
-  audioFormat: "ogg" | "mp3";
-  maxVideoResolution: number;
-}
-
-const QUEUE_KEY = "uskmaker-queue";
-
-function loadSettings(): Partial<PersistedSettings> {
-  try {
-    return JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
-  } catch {
-    return {};
-  }
-}
-
-function parseQueueItems(raw: unknown): QueueItem[] {
-  if (!Array.isArray(raw)) return [];
-  const validStatuses = new Set<QueueStatus>(["pending", "running", "done", "error", "cancelled", "skipped"]);
-  const out: QueueItem[] = [];
-  let seq = 1;
-  for (const item of raw) {
-    if (!item || typeof item !== "object") continue;
-    const rec = item as Record<string, unknown>;
-    if (typeof rec.artist !== "string" || typeof rec.title !== "string") continue;
-    if (!rec.input || typeof rec.input !== "object") continue;
-    const rawStatus =
-      typeof rec.status === "string" && validStatuses.has(rec.status as QueueStatus)
-        ? (rec.status as QueueStatus)
-        : "pending";
-    // Se o app fechou no meio de uma música ("running"), volta para "pending" para retomar depois.
-    const status: QueueStatus = rawStatus === "running" ? "pending" : rawStatus;
-    const id = typeof rec.id === "number" && Number.isFinite(rec.id) ? rec.id : seq++;
-    out.push({
-      id,
-      artist: rec.artist,
-      title: rec.title,
-      input: rec.input as Record<string, unknown>,
-      status,
-      result: rec.result && typeof rec.result === "object" ? (rec.result as PipelineResult) : undefined,
-      error: typeof rec.error === "string" ? rec.error : undefined,
-      cleaned: typeof rec.cleaned === "boolean" ? rec.cleaned : undefined,
-    });
-  }
-  return out;
-}
-
-function loadSavedQueue(): QueueItem[] {
-  try {
-    return parseQueueItems(JSON.parse(localStorage.getItem(QUEUE_KEY) ?? "[]"));
-  } catch {
-    return [];
-  }
-}
 
 // Padrões na letra que historicamente causam pacote ruim - detectados AO
 // DIGITAR, antes de gastar minutos de GPU (mensagens em i18n.tsx).
@@ -326,93 +71,8 @@ const LYRIC_CHECKS: { pattern: RegExp; key: StrKey }[] = [
   { pattern: /\[\d{1,2}:\d{2}/, key: "lyricWarnLrc" },
 ];
 
-const STEP_KEYS: { label: StrKey; hint: StrKey }[] = [
-  { label: "step1", hint: "step1Hint" },
-  { label: "step2", hint: "step2Hint" },
-  { label: "step3", hint: "step3Hint" },
-  { label: "step4", hint: "step4Hint" },
-  { label: "step5", hint: "step5Hint" },
-  { label: "step6", hint: "step6Hint" },
-];
-
-// Idiomas que o whisperx alinha por palavra (DEFAULT_ALIGN_MODELS_TORCH/HF).
-// Só estes têm modelo de alinhamento; fora daqui a Etapa 4 quebra. Nome no
-// próprio idioma (endônimo) - nome de idioma dispensa tradução. pt/en/es no
-// topo (comuns), resto alfabético. Ver python-sidecar align + whisperx.
-const LANGUAGES: { code: string; name: string }[] = [
-  { code: "pt", name: "Português" },
-  { code: "en", name: "English" },
-  { code: "es", name: "Español" },
-  { code: "ar", name: "العربية" },
-  { code: "ca", name: "Català" },
-  { code: "cs", name: "Čeština" },
-  { code: "da", name: "Dansk" },
-  { code: "de", name: "Deutsch" },
-  { code: "el", name: "Ελληνικά" },
-  { code: "eu", name: "Euskara" },
-  { code: "fa", name: "فارسی" },
-  { code: "fi", name: "Suomi" },
-  { code: "fr", name: "Français" },
-  { code: "gl", name: "Galego" },
-  { code: "he", name: "עברית" },
-  { code: "hi", name: "हिन्दी" },
-  { code: "hr", name: "Hrvatski" },
-  { code: "hu", name: "Magyar" },
-  { code: "id", name: "Bahasa Indonesia" },
-  { code: "it", name: "Italiano" },
-  { code: "ja", name: "日本語" },
-  { code: "ka", name: "ქართული" },
-  { code: "ko", name: "한국어" },
-  { code: "lv", name: "Latviešu" },
-  { code: "ml", name: "മലയാളം" },
-  { code: "nl", name: "Nederlands" },
-  { code: "nn", name: "Nynorsk" },
-  { code: "no", name: "Norsk" },
-  { code: "pl", name: "Polski" },
-  { code: "ro", name: "Română" },
-  { code: "ru", name: "Русский" },
-  { code: "sk", name: "Slovenčina" },
-  { code: "sl", name: "Slovenščina" },
-  { code: "sv", name: "Svenska" },
-  { code: "te", name: "తెలుగు" },
-  { code: "tl", name: "Tagalog" },
-  { code: "tr", name: "Türkçe" },
-  { code: "uk", name: "Українська" },
-  { code: "ur", name: "اردو" },
-  { code: "vi", name: "Tiếng Việt" },
-  { code: "zh", name: "中文" },
-];
-
-function languageName(code: string): string {
-  return LANGUAGES.find((l) => l.code === code)?.name ?? code;
-}
-
-// Idiomas de escrita NÃO-latina: aqui a letra precisa ser digitada no script
-// nativo (한국어, 日本語, кириллица...), não romanizada - o Whisper transcreve no
-// script nativo e o casamento com a letra falha se ela vier romanizada.
-const NON_LATIN_LANGS = new Set([
-  "ar", "el", "fa", "he", "hi", "ja", "ka", "ko", "ml", "ru", "te", "uk", "ur", "zh",
-]);
-
-// Idiomas com conversor de romanização no backend (main._make_romanize_converter).
-// Hebraico/persa ficam de fora: script sem vogal marcada dá só um esqueleto
-// de consoantes, não a pronúncia real - baixa demanda não justifica o risco.
-const ROMANIZABLE_LANGS = new Set(["ja", "zh", "ko", "ru", "uk", "hi", "el"]);
-
-function LogoMark({ size = 40 }: { size?: number }) {
-  // marca simples e própria: microfone estilizado + estrela (UltraStar)
-  return (
-    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
-      <rect x="18" y="6" width="12" height="20" rx="6" fill="#4f8ef7" />
-      <path d="M12 22v2a12 12 0 0 0 24 0v-2" stroke="#7fabf9" strokeWidth="3" strokeLinecap="round" />
-      <line x1="24" y1="38" x2="24" y2="43" stroke="#7fabf9" strokeWidth="3" strokeLinecap="round" />
-      <path d="M37 8l1.6 3.4L42 13l-3.4 1.6L37 18l-1.6-3.4L32 13l3.4-1.6L37 8z" fill="#c9a227" />
-    </svg>
-  );
-}
-
 function App() {
-  const { t, lang, setLang } = useI18n();
+  const { t, lang } = useI18n();
   const saved = useMemo(loadSettings, []);
   const [sourceMode, setSourceMode] = useState<SourceMode>(saved.sourceMode ?? "youtube");
   const [youtubeUrl, setYoutubeUrl] = useState("");
@@ -693,48 +353,7 @@ function App() {
     }
   }, []);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        if (!appWindow) return;
-        const w = JSON.parse(localStorage.getItem(WINDOW_KEY) ?? "null");
-        if (w && w.width > 400 && w.height > 300) {
-          await appWindow.setSize(new PhysicalSize(w.width, w.height));
-          if (typeof w.x === "number" && typeof w.y === "number" && w.x > -50 && w.y > -50) {
-            await appWindow.setPosition(new PhysicalPosition(w.x, w.y));
-          }
-        }
-      } catch {
-        /* estado de janela corrompido - ignora e usa o padrão */
-      }
-    })();
-
-    if (!appWindow) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const persistWindow = async () => {
-      try {
-        const size = await appWindow.outerSize();
-        const pos = await appWindow.outerPosition();
-        localStorage.setItem(
-          WINDOW_KEY,
-          JSON.stringify({ width: size.width, height: size.height, x: pos.x, y: pos.y })
-        );
-      } catch {
-        /* janela pode estar fechando */
-      }
-    };
-    const debounced = () => {
-      clearTimeout(timer);
-      timer = setTimeout(persistWindow, 400);
-    };
-    const unlistenResize = appWindow.onResized(debounced);
-    const unlistenMove = appWindow.onMoved(debounced);
-    return () => {
-      clearTimeout(timer);
-      unlistenResize.then((f) => f());
-      unlistenMove.then((f) => f());
-    };
-  }, []);
+  useWindowState();
 
   // ------------------------------------------- yt-dlp sempre em dia
   // O yt-dlp envelhece rápido: o YouTube muda e o download quebra até sair
@@ -961,198 +580,9 @@ function App() {
         // normalmente para o LRCLIB.
       }
 
-      const wantedAlbum = trackAlbum.trim().toLowerCase();
-      const albumMatches = (r: LrclibTrack): boolean => {
-        if (!wantedAlbum) return true;
-        const ra = (r.albumName ?? "").trim().toLowerCase();
-        return !!ra && (ra === wantedAlbum || ra.includes(wantedAlbum) || wantedAlbum.includes(ra));
-      };
-
-      let resp: { ok: boolean; status: number; data: LrclibTrack | undefined };
-      try {
-        if (wantedAlbum) {
-          resp = await lrclibGet<LrclibTrack>("get", {
-            artist_name: artist.trim(),
-            track_name: title.trim(),
-            album_name: trackAlbum.trim(),
-          });
-          if (!resp.ok && resp.status === 404) {
-            resp = await lrclibGet<LrclibTrack>("get", {
-              artist_name: artist.trim(),
-              track_name: title.trim(),
-            });
-          }
-        } else {
-          resp = await lrclibGet<LrclibTrack>("get", {
-            artist_name: artist.trim(),
-            track_name: title.trim(),
-          });
-        }
-      } catch {
-        resp = { ok: false, status: 503, data: undefined };
-      }
-      // ---------------------------------------------------------------
-      // ESCOLHA DO REGISTRO
-      //
-      // O /api/get devolve UM "melhor palpite". A base é colaborativa e a
-      // mesma música costuma ter dezenas de registros (edit de rádio, versão
-      // de álbum, extendida), então esse palpite pode ser um SEM sincronia -
-      // ou um COM sincronia que é de OUTRA gravação. E se o /api/get falhar
-      // (404 por variação de grafia ou 503 no endpoint de busca exata), ainda
-      // tentamos o /api/search antes de desistir.
-      //
-      // BUG DA PRIMEIRA VERSÃO (03/09/2026): a checagem de duração só rodava
-      // quando o /api/get não trazia sincronia. Se ele trouxesse, o registro
-      // era aceito sem conferir o tamanho - e todo o mecanismo de duração
-      // ficava de fora justamente no caminho mais comum. A duração tem que
-      // decidir QUAL registro, não só servir de plano B.
-      //
-      // Regra: sincronia é FILTRO (um registro sem tempos não acrescenta
-      // nada - o texto puro é igual em todos); a duração ORDENA entre os
-      // sincronizados; e além de MAX_DURATION_DIFF_S não é a mesma gravação,
-      // é outra montagem, cujos tempos atrapalham mais do que ajudam.
-      // ---------------------------------------------------------------
-      const primary = resp.ok ? resp.data : undefined;
-      const known = trackDuration && trackDuration > 0 ? trackDuration : null;
-      const gapOf = (r: LrclibTrack): number | null =>
-        known && r.duration ? Math.abs(r.duration - known) : null;
-
-      let synced: string | null = null;
-      let plain = "";
-      let durationPickNote: string | null = null;
-      // O registro escolhido cabe nesta gravacao? Decide a mensagem no fim.
-      let timingFits = true;
-
-      if (primary) {
-        const primaryGap = gapOf(primary);
-        const primaryUsable =
-          !!primary.syncedLyrics?.trim() &&
-          albumMatches(primary) &&
-          (primaryGap === null || primaryGap <= MAX_DURATION_DIFF_S) &&
-          // Campo `duration` batendo NAO basta - ver lrcLastSungSecond.
-          lrcFitsAudio(primary.syncedLyrics!.trim(), known);
-
-        if (primaryUsable) {
-          synced = primary.syncedLyrics!.trim();
-          if (primaryGap !== null) durationPickNote = String(Math.round(primaryGap));
-        }
-      }
-
-      // Procura quando o palpite não serve: sem sincronia, sincronizado mas
-      // de uma gravação com outra duração, ou quando /api/get falhou.
-      let searchFailedStatus: number | null = !resp.ok && resp.status !== 404 ? resp.status : null;
-      if (!synced) {
-        try {
-          const alt = await lrclibGet<LrclibTrack[]>("search", {
-            artist_name: artist.trim(),
-            track_name: title.trim(),
-          });
-          if (alt.ok && Array.isArray(alt.data)) {
-            searchFailedStatus = null;
-            const wantedArtist = artist.trim().toLowerCase();
-            const wantedTitle = title.trim().toLowerCase();
-
-            let candidates = alt.data.filter((r) => r.syncedLyrics?.trim());
-            const exact = candidates.filter(
-              (r) =>
-                (r.artistName ?? "").toLowerCase() === wantedArtist &&
-                (r.trackName ?? "").toLowerCase() === wantedTitle
-            );
-            if (exact.length) candidates = exact;
-            if (wantedAlbum) {
-              const byAlbum = candidates.filter(albumMatches);
-              if (byAlbum.length) candidates = byAlbum;
-            }
-
-            if (known && candidates.length) {
-              // PRIMEIRO os que realmente CABEM no audio, medidos pelos
-              // tempos de DENTRO do arquivo. Entre eles, o que termina mais
-              // perto do fim da musica - e o que cobre a gravacao inteira.
-              const fitting = candidates.filter((r) =>
-                lrcFitsAudio(r.syncedLyrics!.trim(), known)
-              );
-              if (fitting.length) {
-                const byEnd = fitting
-                  .map((r) => ({
-                    r,
-                    d: Math.abs((lrcLastSungSecond(r.syncedLyrics!.trim()) ?? 0) - known),
-                  }))
-                  .sort((a, b) => a.d - b.d);
-                synced = byEnd[0].r.syncedLyrics!.trim();
-                plain = byEnd[0].r.plainLyrics?.trim() || "";
-              } else {
-                // Nenhum cabe. Nao somos nos que decidimos jogar fora - o
-                // sidecar ainda faz essa checagem, e agora o usuario e
-                // avisado ANTES de gerar. Melhor o menos ruim do que nada.
-                const scored = candidates
-                  .map((r) => ({ r, d: Math.abs((r.duration ?? 0) - known) }))
-                  .sort((a, b) => a.d - b.d);
-                if (scored[0].d <= MAX_DURATION_DIFF_S) {
-                  synced = scored[0].r.syncedLyrics!.trim();
-                  plain = scored[0].r.plainLyrics?.trim() || "";
-                  durationPickNote = String(Math.round(scored[0].d));
-                  timingFits = false;
-                }
-              }
-            } else if (candidates.length) {
-              // Sem duração conhecida (o usuário não usou "Buscar dados do
-              // vídeo"): melhor um sincronizado qualquer que nenhum.
-              synced = candidates[0].syncedLyrics!.trim();
-              plain = candidates[0].plainLyrics?.trim() || "";
-            }
-
-            if (!plain) {
-              const firstPlain = alt.data.find((r) => r.plainLyrics?.trim());
-              if (firstPlain?.plainLyrics) {
-                plain = firstPlain.plainLyrics.trim();
-              }
-            }
-          } else if (!alt.ok && alt.status !== 404) {
-            searchFailedStatus = alt.status;
-          }
-        } catch {
-          // Busca alternativa é bônus: falhar nela nunca pode derrubar a
-          // consulta principal, que já tinha dado certo.
-        }
-      }
-
-      // Texto puro: do registro escolhido, senão do palpite, senão derivado
-      // do .lrc. Sempre há letra para o usuário revisar, mesmo sem tempos.
-      plain =
-        plain ||
-        primary?.plainLyrics?.trim() ||
-        (synced ? lrcToPlain(synced) : "");
-
-      // Se o LRCLIB não retornou letra (404, sem sincronia, erro HTTP 502/503 ou timeout),
-      // tenta NetEase Cloud Music como fallback:
-      if (!plain && !synced) {
-        try {
-          const ne = await invoke<{
-            ok: boolean;
-            trackName?: string;
-            artistName?: string;
-            duration?: number;
-            syncedLyrics?: string;
-            plainLyrics?: string;
-          }>("fetch_netease_lyrics", {
-            artist: artist.trim(),
-            title: title.trim(),
-            lang,
-          });
-          if (ne && ne.ok && (ne.syncedLyrics || ne.plainLyrics)) {
-            synced = ne.syncedLyrics?.trim() || null;
-            plain = ne.plainLyrics?.trim() || (synced ? lrcToPlain(synced) : "");
-            if (known && ne.duration) {
-              const gap = Math.abs(ne.duration - known);
-              if (gap <= MAX_DURATION_DIFF_S) {
-                durationPickNote = String(Math.round(gap));
-              }
-            }
-          }
-        } catch {
-          // Falha na NetEase é silenciosa: cai na checagem de erro abaixo
-        }
-      }
+      const pick = await findLyrics(artist, title, trackAlbum, trackDuration, lang);
+      const { primary, synced, plain, durationPickNote, searchFailedStatus, known } = pick;
+      let timingFits = pick.timingFits;
 
       if (!plain && !synced) {
         if (!primary && searchFailedStatus !== null) {
@@ -1805,42 +1235,15 @@ function App() {
   // Painel de análise do pacote escolhido: sugere baixar capa/fundo/vídeo que
   // faltam, e (só para pacotes nossos, com song_data.json) abre o editor de notas.
   if (analysis) {
-    const missing = [
-      !analysis.hasCover && t("assetCover"),
-      !analysis.hasBg && t("assetBg"),
-      !analysis.hasVideo && t("assetVideo"),
-    ].filter(Boolean) as string[];
     return (
-      <div className="asset-panel">
-        <h2>{analysis.artist || "—"} — {analysis.title || "—"}</h2>
-        <p className="subtitle">
-          {analysis.source === "txt" ? t("reviewThirdParty") : t("reviewOurs")}
-        </p>
-        <ul className="asset-list">
-          <li className={analysis.hasCover ? "have" : "miss"}>{analysis.hasCover ? "✓" : "○"} {t("assetCover")}</li>
-          <li className={analysis.hasBg ? "have" : "miss"}>{analysis.hasBg ? "✓" : "○"} {t("assetBg")}</li>
-          <li className={analysis.hasVideo ? "have" : "miss"}>{analysis.hasVideo ? "✓" : "○"} {t("assetVideo")}</li>
-        </ul>
-        {assetMsg && <p className="field-hint">{assetMsg}</p>}
-        <div className="asset-actions">
-          {missing.length > 0 && (
-            <button className="submit-button compact" onClick={downloadMissingAssets} disabled={fetchingAssets}>
-              {fetchingAssets ? t("assetDownloading") : t("assetDownloadMissing", { list: missing.join(", ") })}
-            </button>
-          )}
-          {analysis.source === "ours" && (
-            <button className="secondary" onClick={() => { setReviewDir(analysis.dir); setAnalysis(null); }}>
-              {t("assetEditNotes")}
-            </button>
-          )}
-          <button className="secondary" onClick={() => invoke("open_folder", { path: analysis.dir, lang })}>
-            {t("resultOpenFolder")}
-          </button>
-          <button className="secondary" onClick={() => { setAnalysis(null); setAssetMsg(null); }}>
-            {t("aboutClose")}
-          </button>
-        </div>
-      </div>
+      <AssetPanel
+        analysis={analysis}
+        assetMsg={assetMsg}
+        fetchingAssets={fetchingAssets}
+        onDownloadMissing={downloadMissingAssets}
+        onEditNotes={() => { setReviewDir(analysis.dir); setAnalysis(null); }}
+        onClose={() => { setAnalysis(null); setAssetMsg(null); }}
+      />
     );
   }
 
@@ -1865,295 +1268,51 @@ function App() {
       )}
 
       {showAbout && (
-        <div className="about-overlay" onClick={() => setShowAbout(false)}>
-          <div className="about-box" onClick={(e) => e.stopPropagation()}>
-            <LogoMark size={56} />
-            <h2>{t("aboutTitle")}</h2>
-            {appVersion && <p className="about-version">{t("aboutVersion", { v: appVersion })}</p>}
-            <p className="about-tagline">{t("aboutTagline")}</p>
-            <p className="about-heart">{t("aboutMadeWith")}</p>
-            <p className="about-links">
-              <a href="https://github.com/walterfr/UltraStarKaraokeMaker" target="_blank" rel="noreferrer">
-                GitHub
-              </a>
-              {" · "}
-              <a href="https://www.instagram.com/prof.walterfr" target="_blank" rel="noreferrer">
-                @prof.walterfr
-              </a>
-            </p>
-            <p className="about-support">
-              {t("aboutSupport")}{" "}
-              <a href="https://github.com/sponsors/walterfr" target="_blank" rel="noreferrer">
-                GitHub Sponsors
-              </a>
-              {" · "}
-              <a href="https://ko-fi.com/walterfr" target="_blank" rel="noreferrer">
-                Ko-fi
-              </a>
-              {" · "}
-              <a href="https://buymeacoffee.com/walterfr" target="_blank" rel="noreferrer">
-                Buy Me a Coffee
-              </a>
-              {" · "}
-              <button className="link-button" onClick={copyPix}>
-                {pixCopied ? t("aboutPixCopied") : t("aboutPixCopy")}
-              </button>
-            </p>
-            <button className="secondary" onClick={() => setShowAbout(false)}>
-              {t("aboutClose")}
-            </button>
-          </div>
-        </div>
+        <AboutDialog
+          appVersion={appVersion}
+          pixCopied={pixCopied}
+          onCopyPix={copyPix}
+          onClose={() => setShowAbout(false)}
+        />
       )}
 
       {librarySongs && (
-        <div className="about-overlay" onClick={() => setLibrarySongs(null)}>
-          <div
-            className="about-box"
-            style={{
-              maxWidth: "680px",
-              width: "90%",
-              maxHeight: "80vh",
-              display: "flex",
-              flexDirection: "column",
-              textAlign: "left",
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: "8px",
-              }}
-            >
-              <h3 style={{ margin: 0, fontSize: "1.2em" }}>🎵 {t("libTitle")}</h3>
-              <button
-                className="secondary"
-                style={{ padding: "2px 8px" }}
-                onClick={() => setLibrarySongs(null)}
-              >
-                ✕
-              </button>
-            </div>
-            <p style={{ margin: "0 0 10px 0", fontSize: "0.9em", color: "#aaa" }}>
-              {t("libFound", { n: librarySongs.length })}
-            </p>
-            <input
-              type="text"
-              placeholder={t("libSearch")}
-              value={libraryFilter}
-              onChange={(e) => setLibraryFilter(e.target.value)}
-              style={{
-                width: "100%",
-                boxSizing: "border-box",
-                marginBottom: "12px",
-                padding: "8px 10px",
-                borderRadius: "4px",
-                border: "1px solid #444",
-                background: "#1a1a1a",
-                color: "#fff",
-              }}
-              autoFocus
-            />
-            <div
-              style={{
-                flex: 1,
-                overflowY: "auto",
-                border: "1px solid #333",
-                borderRadius: "4px",
-                padding: "4px",
-                minHeight: "150px",
-              }}
-            >
-              {librarySongs
-                .filter(
-                  (s) =>
-                    !libraryFilter ||
-                    s.artist.toLowerCase().includes(libraryFilter.toLowerCase()) ||
-                    s.title.toLowerCase().includes(libraryFilter.toLowerCase())
-                )
-                .map((s, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      padding: "8px 10px",
-                      borderBottom: "1px solid #282828",
-                      gap: "12px",
-                    }}
-                  >
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div
-                        style={{
-                          fontWeight: 600,
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
-                      >
-                        {s.artist} — {s.title}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: "0.78em",
-                          color: "#888",
-                          marginTop: "3px",
-                          display: "flex",
-                          gap: "10px",
-                        }}
-                      >
-                        <span style={{ color: s.hasCover ? "#4caf50" : "#666" }}>
-                          ● {t("libHasCover")}
-                        </span>
-                        <span style={{ color: s.hasBg ? "#4caf50" : "#666" }}>
-                          ● {t("libHasBg")}
-                        </span>
-                        <span style={{ color: s.hasVideo ? "#4caf50" : "#666" }}>
-                          ● {t("libHasVideo")}
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      className="primary mini-button"
-                      style={{ flexShrink: 0 }}
-                      onClick={() => {
-                        setReviewDir(s.dir);
-                        setLibrarySongs(null);
-                      }}
-                    >
-                      {t("libOpenReview")}
-                    </button>
-                  </div>
-                ))}
-            </div>
-            <div style={{ marginTop: "12px", textAlign: "right" }}>
-              <button className="secondary" onClick={() => setLibrarySongs(null)}>
-                {t("libClose")}
-              </button>
-            </div>
-          </div>
-        </div>
+        <LibraryDialog
+          songs={librarySongs}
+          filter={libraryFilter}
+          onFilterChange={setLibraryFilter}
+          onOpen={(dir) => {
+            setReviewDir(dir);
+            setLibrarySongs(null);
+          }}
+          onClose={() => setLibrarySongs(null)}
+        />
       )}
 
-      <header className="app-header">
-        <div className="header-left">
-          <LogoMark size={22} />
-          <h1>USKMaker</h1>
-          {env && envProblems.length === 0 && (
-            <div className="env-chips" title={t("subtitle")}>
-              <span className="chip ok">✓ {t("envAI")}</span>
-              <span className="chip ok">✓ ffmpeg{env.vorbisOk ? " · vorbis" : ""}</span>
-              <span className={!env.gpuName ? "chip muted" : cudaOk === false ? "chip warn" : "chip gpu"}>
-                {!env.gpuName
-                  ? t("envNoGpu")
-                  : cudaOk === false
-                    ? t(env.gpuVendor === "amd" ? "envGpuNoRocm" : "envGpuNoCuda", { name: env.gpuName })
-                    : t("envGpu", { name: env.gpuName })}
-              </span>
-            </div>
-          )}
-        </div>
-        <div className="header-actions">
-          {availableUpdate && (
-            <button
-              className="mini-button ota-button"
-              onClick={installOtaUpdate}
-              disabled={isRunning || settingUp || otaInstalling}
-              title={t("otaUpdateTip", { version: availableUpdate.version })}
-            >
-              {otaInstalling ? (
-                <>
-                  <span className="spinner" /> {t("otaInstalling", { pct: String(otaProgress) })}
-                </>
-              ) : (
-                `⬆ ${t("otaUpdateBtn", { version: availableUpdate.version })}`
-              )}
-            </button>
-          )}
-          {env && envProblems.length === 0 && (
-            <button
-              className="mini-button"
-              onClick={() => handleSetup("update")}
-              disabled={isRunning || settingUp}
-              title={t("updateHint")}
-            >
-              {t("updateButton")}
-            </button>
-          )}
-          <button className="mini-button" onClick={pickPackageToReview} disabled={isRunning}>
-            {t("reviewExisting")}
-          </button>
-          <div className="lang-toggle" role="group" aria-label="Idioma / Language">
-            <button className={lang === "pt" ? "active" : ""} onClick={() => setLang("pt")}>
-              PT
-            </button>
-            <button className={lang === "en" ? "active" : ""} onClick={() => setLang("en")}>
-              EN
-            </button>
-          </div>
-          <button className="info-button" title={t("infoButtonTitle")} onClick={() => setShowAbout(true)}>
-            i
-          </button>
-        </div>
-      </header>
-      {envProblems.length > 0 && (
-        <div className="error-box env-problems">
-          <strong>{t("envIncomplete")}</strong>
-          <ul>
-            {envProblems.map((p, i) => (
-              <li key={i}>{p}</li>
-            ))}
-          </ul>
-          {!settingUp ? (
-            <>
-              <button className="submit-button compact" onClick={() => handleSetup("setup")}>
-                {t("setupButton")}
-              </button>
-              <p className="field-hint">{t("setupHint")}</p>
-            </>
-          ) : (
-            <div className="setup-progress">
-              <p>
-                <span className="spinner" /> {t("setupRunning")}
-              </p>
-              <div className="setup-log">
-                {setupLog.slice(-14).map((l, i) => (
-                  <div key={i}>{l}</div>
-                ))}
-              </div>
-            </div>
-          )}
-          {setupError && (
-            <p className="lyrics-warning">
-              ⚠ {t("setupErrorPrefix")} {setupError}
-            </p>
-          )}
-        </div>
-      )}
-      {settingUp && setupMode === "update" && (
-        <div className="info-box setup-progress">
-          <p>
-            <span className="spinner" /> {t("updateRunning")}
-          </p>
-          <div className="setup-log">
-            {setupLog.slice(-14).map((l, i) => (
-              <div key={i}>{l}</div>
-            ))}
-          </div>
-        </div>
-      )}
-      {setupError && setupMode === "update" && !settingUp && (
-        <div className="error-box">
-          {t("updateErrorPrefix")} {setupError}
-        </div>
-      )}
-      {setupDone && env?.sidecarOk && (
-        <div className="info-box">{setupMode === "update" ? t("updateDone") : t("setupDone")}</div>
-      )}
+      <AppHeader
+        env={env}
+        envProblems={envProblems}
+        cudaOk={cudaOk}
+        availableUpdate={availableUpdate}
+        otaInstalling={otaInstalling}
+        otaProgress={otaProgress}
+        isRunning={isRunning}
+        settingUp={settingUp}
+        onInstallOta={installOtaUpdate}
+        onUpdateEnv={() => handleSetup("update")}
+        onReviewExisting={pickPackageToReview}
+        onAbout={() => setShowAbout(true)}
+      />
+      <SetupStatus
+        env={env}
+        envProblems={envProblems}
+        settingUp={settingUp}
+        setupMode={setupMode}
+        setupLog={setupLog}
+        setupError={setupError}
+        setupDone={setupDone}
+        onSetup={() => handleSetup("setup")}
+      />
 
       <div className="workspace">
       <section className={`ws-left${isRunning ? " dim" : ""}`}>
@@ -2599,120 +1758,23 @@ function App() {
       )}
 
       {queue.length > 0 && (
-        <div className="queue-panel">
-          <div className="queue-head">
-            <strong>{t("queueHeader", { n: queue.length })}</strong>
-            <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-              {!isRunning &&
-                queue.some(
-                  (it) => it.status === "error" || it.status === "cancelled" || it.status === "skipped"
-                ) && (
-                  <button className="mini-button" onClick={retryFailedInQueue}>
-                    {t("queueRetryFailed")}
-                  </button>
-                )}
-              {!isRunning && queue.some((it) => it.status === "done") && (
-                <button className="mini-button" onClick={clearDoneFromQueue}>
-                  {t("queueClearDone")}
-                </button>
-              )}
-              <button className="mini-button" onClick={saveQueueToFile}>
-                {t("queueSaveFile")}
-              </button>
-              {!isRunning && (
-                <>
-                  <button className="mini-button" onClick={loadQueueFromFile}>
-                    {t("queueLoadFile")}
-                  </button>
-                  <button className="mini-button" onClick={clearAllQueue}>
-                    {t("queueClearAll")}
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-          <ul className="queue-list">
-            {queue.map((it) => (
-              <li key={it.id} className={`queue-item ${it.status}`}>
-                <span className="queue-icon">
-                  {it.status === "done"
-                    ? "✓"
-                    : it.status === "running"
-                    ? <span className="spinner" />
-                    : it.status === "error"
-                    ? "✗"
-                    : it.status === "cancelled"
-                    ? "⊘"
-                    : it.status === "skipped"
-                    ? "⏭"
-                    : "○"}
-                </span>
-                <span className="queue-name">
-                  {it.artist} - {it.title}
-                </span>
-                <span className={`queue-status ${it.status}`}>{t(`queueStatus${it.status.charAt(0).toUpperCase()}${it.status.slice(1)}` as StrKey)}</span>
-                <span className="queue-actions">
-                  {it.status === "done" && it.result && (
-                    <>
-                      <button
-                        className="link-button"
-                        onClick={() => setReviewDir(it.result!.outDir)}
-                        disabled={it.cleaned}
-                        title={it.cleaned ? t("reviewUnavailableCleaned") : undefined}
-                      >
-                        {t("queueReview")}
-                      </button>
-                      <button className="link-button" onClick={() => invoke("open_folder", { path: it.result!.outDir, lang })}>
-                        {t("queueOpen")}
-                      </button>
-                    </>
-                  )}
-                  {(it.status === "error" || it.status === "cancelled" || it.status === "skipped") && !isRunning && (
-                    <button className="link-button" onClick={() => retryQueueItem(it.id)}>
-                      {t("queueRetry")}
-                    </button>
-                  )}
-                  {it.status !== "running" && it.status !== "done" && !isRunning && (
-                    <button
-                      className="link-button"
-                      onClick={() => editQueueItem(it)}
-                      title={t("queueEditHint")}
-                    >
-                      {t("queueEdit")}
-                    </button>
-                  )}
-                  {it.status !== "running" && !isRunning && (
-                    <button className="link-button danger" onClick={() => removeFromQueue(it.id)}>
-                      {t("queueRemove")}
-                    </button>
-                  )}
-                  {it.status === "error" && it.error && <span className="queue-error-msg">{it.error}</span>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <QueuePanel
+          queue={queue}
+          isRunning={isRunning}
+          onRetryFailed={retryFailedInQueue}
+          onClearDone={clearDoneFromQueue}
+          onSaveFile={saveQueueToFile}
+          onLoadFile={loadQueueFromFile}
+          onClearAll={clearAllQueue}
+          onReview={setReviewDir}
+          onRetry={retryQueueItem}
+          onEdit={editQueueItem}
+          onRemove={removeFromQueue}
+        />
       )}
 
       {(isRunning || (currentStep > 0 && !result)) && (
-        <div className="card steps-card">
-          <h3 className="card-title">{t("generating", { time: `${minutes}:${seconds}` })}</h3>
-          <ol className="steps-list">
-            {STEP_KEYS.map((step, i) => {
-              const n = i + 1;
-              const state = n < currentStep ? "done" : n === currentStep && isRunning ? "running" : "pending";
-              return (
-                <li key={n} className={`step ${state}`}>
-                  <span className="step-icon">
-                    {state === "done" ? "✓" : state === "running" ? <span className="spinner" /> : "○"}
-                  </span>
-                  <span className="step-label">{t(step.label)}</span>
-                  <span className="step-hint">{state === "running" ? t(step.hint) : ""}</span>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
+        <StepsCard currentStep={currentStep} isRunning={isRunning} time={`${minutes}:${seconds}`} />
       )}
 
       {cancelled && <div className="info-box">{t("cancelledInfo")}</div>}
@@ -2736,83 +1798,7 @@ function App() {
       )}
 
       {result && (
-        <div className="result-box rich">
-          {result.coverPath && (
-            <img className="result-cover" src={convertFileSrc(result.coverPath)} alt="" />
-          )}
-          <div className="result-body">
-            <h3>{t("resultSuccess")}</h3>
-            <p className="metadata-summary">
-              {result.year ? `${result.year} · ` : ""}
-              {result.genre ? `${result.genre} · ` : ""}
-              {t("resultNotesMeasured", { n: result.notesTotal - result.notesEstimated })}
-              {result.notesEstimated > 0 && (
-                <strong className="estimated-badge">
-                  {t("resultNotesEstimated", { n: result.notesEstimated })}
-                </strong>
-              )}
-            </p>
-            {/* Quando a MAIORIA das notas é estimada, o app não conseguiu
-                reconhecer o canto e o pacote provavelmente está fora de
-                sincronia - dizer isso é mais honesto que entregar calado com
-                um badge igual ao de 5%. Ver issue #6. */}
-            {result.notesTotal > 0 &&
-              result.notesEstimated / result.notesTotal > 0.5 && (
-                <div className="result-warning-banner">
-                  ⚠ {t("resultAlignFailed", {
-                    pct: Math.round((100 * result.notesEstimated) / result.notesTotal),
-                  })}
-                </div>
-              )}
-            {/* Aviso "ancorado mas ERRADO" (achado no lote n=60): quando o
-                Whisper reconheceu POUCO da letra, ele pode ter ancorado nas
-                palavras erradas. É um buraco diferente do de cima (que é
-                excesso de estimativa) — este pega o pacote "quase todo
-                ancorado, mas fora de sincronia". Só mostra se o aviso forte
-                acima NÃO disparou (senão seria redundante). Ver
-                WHISPER_RECALL_FLOOR no main.py. */}
-            {/* Com o alinhamento CTC não existe âncora do Whisper - o aviso
-                de word-recall não se aplica; o equivalente é a fração de notas
-                em linha de confiança baixa (CTC_WARN_PCT no main.py). */}
-            {result.notesTotal > 0 &&
-              !result.notesCtc &&
-              result.notesEstimated / result.notesTotal <= 0.5 &&
-              result.notesWhisperAnchored / result.notesTotal < 0.6 && (
-                <div className="result-warning-banner">
-                  ⚠ {t("resultLowRecall", {
-                    pct: Math.round((100 * result.notesWhisperAnchored) / result.notesTotal),
-                  })}
-                </div>
-              )}
-            {result.notesTotal > 0 &&
-              !!result.notesCtc &&
-              (result.notesCtcLow ?? 0) / result.notesTotal > 0.1 && (
-                <div className="result-warning-banner">
-                  ⚠ {t("resultCtcLow", {
-                    pct: Math.round((100 * (result.notesCtcLow ?? 0)) / result.notesTotal),
-                  })}
-                </div>
-              )}
-            {!!result.suspectLines?.length && (
-              <div className="field-hint warn">
-                {t("resultSuspectLines", { n: result.suspectLines.length, m: result.linesTotal ?? 0 })}
-                <ul className="suspect-index">
-                  {result.suspectLines.slice(0, SUSPECT_INDEX_MAX).map((l) => (
-                    <li key={l.startS}>
-                      {Math.floor(l.startS / 60)}:{String(Math.floor(l.startS % 60)).padStart(2, "0")} — {l.text}
-                    </li>
-                  ))}
-                </ul>
-                {result.suspectLines.length > SUSPECT_INDEX_MAX &&
-                  t("resultSuspectMore", { n: result.suspectLines.length - SUSPECT_INDEX_MAX })}
-              </div>
-            )}
-            <p className="result-paths">
-              <span className="path-line" title={result.txtPath}>{result.txtPath}</span>
-              <span className="path-line" title={result.audioPath}>{result.audioPath}</span>
-            </p>
-          </div>
-        </div>
+        <ResultSummary result={result} />
       )}
       {result && (
         <div className="card next-card">

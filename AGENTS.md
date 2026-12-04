@@ -233,7 +233,7 @@ Já feito e fora da lista: arbitragem por música com Whisper guardado (`prefer_
 | ID | Item | Esforço |
 |---|---|---|
 | F1 | Validar o sing-along com microfone real (detalhe no item 2 abaixo) | P (manual) |
-| F2 | Arquivos grandes: `App.tsx` (~2830 linhas), `ReviewScreen.tsx` (~2740), `main.rs` (~2310) | G |
+| F2 | **Feito em 04/12 (branch `agent/f2-quebrar-arquivos`, não lançado), refatoração pura:** `App.tsx` 2884 → 1870 linhas (novo `src/app/`: `lrclib.ts` com `findLyrics`, `types.ts`, `storage.ts`, `languages.ts`, `appWindow.ts` (`useWindowState`) e os componentes `LogoMark`, `AppHeader`, `SetupStatus`, `AboutDialog`, `LibraryDialog`, `AssetPanel`, `QueuePanel`, `StepsCard`, `ResultSummary`); `ReviewScreen.tsx` 3705 → 3157 (`songTypes.ts`, `noteFlags.ts`, `timeline.ts`, `musicKey.ts`, `reviewPrefs.ts`, `VolumeControl`, `VerseList`, `TimingLegend`, `NoteInspector`/`GroupInspector`; `audioMimeType` foi para `bufferPlayer.ts`); `main.rs` 2596 → 1279 (`environment.rs`, `tools.rs`, `package.rs`, `approved_lyrics.rs`; mesmos nomes no `invoke_handler`). Parou onde extrair exigiria passar muitos refs/setters: formulário e opções em `App.tsx`; `draw` do canvas (17 refs), handlers de mouse e toolbar em `ReviewScreen.tsx` | feito |
 | F3 | macOS (issue #36) | G |
 | F4 | Lojas Linux pendentes (AUR, Snap), ver "Regras de Release e CI" | P cada, quando reabrirem |
 
@@ -268,7 +268,7 @@ Já feito e fora da lista: arbitragem por música com Whisper guardado (`prefer_
 
 2. **Validar o sing-along com microfone real.** Saiu na v2.1.0 sem teste com microfone (só sinais sintéticos em `test/micPitch.test.ts`). Abrir a Revisão no app, apertar `M`, cantar **de fones**. Conferir: o rastro rosa acompanha a voz, some ao desligar, o indicador de gravação do Windows apaga. Hipóteses não verificadas: Linux/webkit2gtk sem `getUserMedia` (o botão some) e macOS exigindo `NSMicrophoneUsageDescription`.
 
-3. **Arquivos grandes** (refatorar quando houver motivo): `src/App.tsx` (~2670 linhas), `src/review/ReviewScreen.tsx` (~2410), `src-tauri/src/main.rs` (~2140). *(Conversão de escala de pitch em `ReviewScreen.tsx` já extraída e deduplicada em `computePitchScale`.)*
+3. **Arquivos grandes** (F2, quebrados em 04/12): `src/App.tsx` 1870 linhas, `src/review/ReviewScreen.tsx` 3157, `src-tauri/src/main.rs` 1279; módulos novos listados na linha F2 acima. O que sobrou grande na Revisão é o canvas imperativo (`draw`, mouse, toolbar), preso aos refs: só mexer com motivo. *(Conversão de escala de pitch em `ReviewScreen.tsx` já extraída e deduplicada em `computePitchScale`, hoje em `src/review/timeline.ts`.)*
 
 4. **macOS** (issue #36, procurando quem tenha Mac Apple Silicon). Referência de empacotamento arm64 com licença permissiva: `stemdeckapp/stemdeck` (Apache-2.0).
 
