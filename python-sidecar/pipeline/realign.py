@@ -135,8 +135,10 @@ def anchor_blocks(n_words: int, starts: list[tuple[int, float]], dur: float):
     """
     ÚNICO ponto que traduz as âncoras em blocos do CTC. Hoje: a partição dura
     do .lrc aprovado, sem recuo no 1º bloco (a âncora é o início conferido).
-    Quando o lrc_blocks ganhar fronteira com folga (item C3, lista de
-    (linha, tempo, tolerância)), religar só aqui.
+    De propósito NÃO usa o ctc_align.align_anchored (folga do C3): a âncora
+    manual é o usuário dizendo "a linha começa aqui", e o trecho já é cortado
+    na 1ª âncora. Só religar lá se o teste no app mostrar início atrasado por
+    toque impreciso (aí a folga exige recuar também o corte do trecho).
     """
     from .ctc_align import lrc_blocks
     return lrc_blocks(n_words, starts, dur, pad=0.0)

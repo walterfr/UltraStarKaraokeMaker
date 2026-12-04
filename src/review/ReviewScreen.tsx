@@ -559,6 +559,8 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   // Valem só para a estrutura de linhas em que foram marcadas (ver o efeito
   // que as limpa) e somem depois de "Realinhar com âncoras".
   const [anchors, setAnchors] = useState<Record<number, number>>({});
+  const anchorsRef = useRef(anchors);
+  anchorsRef.current = anchors;
   const [realigning, setRealigning] = useState(false);
   const [vocalScore, setVocalScore] = useState<{ simple: number; accurate: number } | null>(null);
 
@@ -1358,6 +1360,23 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       ctx.stroke();
     }
 
+    // --- âncoras manuais (C6): linha tracejada verde no tempo marcado ---
+    ctx.save();
+    ctx.strokeStyle = SOURCE_COLORS.confirmed;
+    ctx.fillStyle = SOURCE_COLORS.confirmed;
+    ctx.setLineDash([4, 4]);
+    ctx.font = "12px sans-serif";
+    for (const t of Object.values(anchorsRef.current)) {
+      const x = xOf(t);
+      if (x < 0 || x > w) continue;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+      ctx.fillText("⚓", x + 3, 14);
+    }
+    ctx.restore();
+
     // --- playhead ---
     const audio = audioRef.current;
     if (audio && !isNaN(audio.currentTime)) {
@@ -1442,6 +1461,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   // apontaria para outra linha, então some (desfazer também conta).
   const lineShape = song ? `${song.notes.length}|${song.phrase_breaks_after_index.join(",")}` : "";
   useEffect(() => setAnchors({}), [lineShape]);
+  useEffect(() => draw(), [anchors, draw]);
   suspectLinesRef.current = suspect.lines;
 
   // Linhas da tabela "Tempos da letra": cada linha do .lrc do LRCLIB ao lado
