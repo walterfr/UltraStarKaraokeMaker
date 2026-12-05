@@ -154,7 +154,6 @@ jobs:
             "publish",
             $env:MSIX_PATH,
             "--appId", "9PM26VDJM55R",
-            "--replacePackages",
             "--uploadTimeout", "600"
           )
           if ($env:NO_COMMIT -eq "true") {
