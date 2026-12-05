@@ -4,9 +4,17 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
-## [Unreleased]
+## [2.13.0] - 2026-12-04
+
+Language warning in auto-transcription, minimum 1-beat gap between notes, and reorganized code.
+
+### Added
+
+- **Language warning in auto-transcription (D3):** without lyrics, the app votes the vocal language over up to 5 spread-out 30 s windows and warns in the log when it differs from the chosen language (confidence ≥ 0.6). It does not switch the language. Measured on the 57 seed-set songs: the vote gets 57/57, against 51/57 looking only at the first 30 s (Whisper's default).
 
 ### Changed
+
+- **Code reorganized (F2):** `App.tsx`, `ReviewScreen.tsx` and `main.rs` were split into smaller modules, with no behavior change.
 
 - **Minimum 1-beat gap between consecutive notes:** adjacent notes in the same singer track that used to touch (`gap = 0`) now keep at least 1 beat of spacing by trimming 1 beat off the end of the preceding note when its duration is ≥ 2 beats — no note onset (`start_beat`) is ever shifted and 1-beat notes stay untouched. Prevents pitch-detection windows in UltraStar engines from bleeding across note boundaries and gives singers slightly more timing forgiveness (measured across 1,967 human-made USDB charts: 68.1% keep ≥ 1 beat everywhere, median `gap = 0` rate is 0.0%).
 

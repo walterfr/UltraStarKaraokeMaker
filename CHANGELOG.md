@@ -4,9 +4,17 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
-## [Não lançado]
+## [2.13.0] - 2026-12-04
+
+Aviso de idioma na auto-transcrição, folga mínima de 1 beat entre notas e código reorganizado.
+
+### Adicionado
+
+- **Aviso de idioma na auto-transcrição (D3):** sem letra, o app vota o idioma da voz em até 5 trechos de 30 s espalhados pela música e avisa no log quando ele difere do idioma escolhido (confiança ≥ 0,6). Não troca o idioma. Medido nas 57 músicas do seed-set: a votação acerta 57/57, contra 51/57 olhando só os primeiros 30 s (o padrão do Whisper).
 
 ### Alterado
+
+- **Código reorganizado (F2):** `App.tsx`, `ReviewScreen.tsx` e `main.rs` foram quebrados em módulos menores, sem mudança de comportamento.
 
 - **Folga mínima de 1 beat entre notas:** notas consecutivas da mesma trilha de cantor que saíam coladas (`gap = 0`) agora mantêm ao menos 1 beat de intervalo, encurtando apenas o final da nota anterior quando ela tem duração ≥ 2 beats — nenhum início (`start_beat`) é deslocado e notas de 1 beat ficam intactas. Evita que a janela de detecção de pitch nos jogos UltraStar herde o tom da nota anterior e melhora a tolerância de tempo ao cantar (medido em 1.967 charts humanos do USDB: 68,1% deixam ≥ 1 beat em todas as notas, mediana de `gap = 0` igual a 0,0%).
 
