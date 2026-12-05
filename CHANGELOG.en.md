@@ -4,6 +4,12 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Unreleased]
+
+### Added
+
+- **Automated Microsoft Store publishing:** the `.github/workflows/publish-msstore.yml` workflow (chained from `build-windows.yml` on `v*` tags) downloads the generated `USKMaker_v*.msix` from the Release and publishes it to the Microsoft Store (`9PM26VDJM55R`) via `msstore` CLI, with optional manual draft mode (`--noCommit`).
+
 ## [2.13.0] - 2026-12-04
 
 Language warning in auto-transcription, minimum 1-beat gap between notes, and reorganized code.

@@ -217,3 +217,20 @@ jobs:
       release_tag: ${{ github.ref_name }}
     secrets:
       BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+
+  # Microsoft Store: encadeado aqui (workflow_call) pelo mesmo motivo do itch.io
+  # (Release criado com GITHUB_TOKEN não dispara `on: release`).
+  publish-msstore:
+    name: Publish to Microsoft Store
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/publish-msstore.yml
+    with:
+      release_tag: ${{ github.ref_name }}
+    secrets:
+      MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+      MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+      MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+      MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}

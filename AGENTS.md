@@ -21,6 +21,8 @@
   - **Publisher**: `CN=2D8170EA-4E46-4D87-AB01-FA235CAE3F0D` (`walterfr`)
   - **Formato**: MSIX nativo (`scripts/build-msix.ps1`, MakeAppx do Windows SDK, assinado pela Microsoft Store).
   - **Submissão Inicial**: enviada em 09/11/2026, aprovada em 10/11/2026.
+  - **Automação**: `.github/workflows/publish-msstore.yml` via `msstore` CLI (`microsoft/microsoft-store-apppublisher`), encadeado em `build-windows.yml` em tags `v*` (e disparo manual via `workflow_dispatch`, com opção `no_commit=true` para validar em rascunho `--noCommit`).
+  - **Secrets necessários**: `MSSTORE_TENANT_ID`, `MSSTORE_SELLER_ID`, `MSSTORE_CLIENT_ID`, `MSSTORE_CLIENT_SECRET` (locatário Entra ID permanente `walterfr.onmicrosoft.com`, app `USKMaker-Store-Publisher` com papel `Manager(Windows)`).
   - **Badge ativa**: presente nos cabeçalhos de `README.md` e `README.en.md`.
 - **itch.io (`walterfr/uskmaker`)**:
   - **URL**: `https://walterfr.itch.io/uskmaker`

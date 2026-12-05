@@ -1,0 +1,164 @@
+name: Publish to Microsoft Store
+
+# Publica automaticamente o pacote MSIX oficial do USKMaker (Store ID 9PM26VDJM55R)
+# na Microsoft Store usando a CLI oficial (`msstore` via microsoft-store-apppublisher).
+#
+# Precisa dos 4 secrets configurados no repositório GitHub:
+#   MSSTORE_TENANT_ID, MSSTORE_SELLER_ID, MSSTORE_CLIENT_ID, MSSTORE_CLIENT_SECRET
+# Se algum não estiver configurado, o workflow avisa e conclui sem falhar.
+#
+# POR QUE É ENCADEADO (workflow_call) E NÃO `on: release`: o Release é criado
+# pelo softprops/action-gh-release dentro do build-windows.yml usando o
+# GITHUB_TOKEN, e eventos gerados com esse token NÃO disparam outros workflows.
+# Por isso o build-windows.yml o chama como job `publish-msstore` (needs: build)
+# em tags v*, igual a `publish-itch` e `publish-winget`.
+#
+# Disparo manual (republicar ou testar em rascunho `--noCommit`):
+#   gh workflow run publish-msstore.yml -R walterfr/UltraStarKaraokeMaker -f release_tag=v2.12.0 -f no_commit=true
+
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Tag da release (ex.: v2.12.0) para publicar na Microsoft Store"
+        type: string
+        required: false
+        default: ""
+      no_commit:
+        description: "Enviar apenas como rascunho (--noCommit) sem submeter para certificação"
+        type: boolean
+        required: false
+        default: false
+    secrets:
+      MSSTORE_TENANT_ID:
+        required: false
+      MSSTORE_SELLER_ID:
+        required: false
+      MSSTORE_CLIENT_ID:
+        required: false
+      MSSTORE_CLIENT_SECRET:
+        required: false
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag da release (ex.: v2.12.0) para publicar na Microsoft Store"
+        type: string
+        required: false
+        default: ""
+      no_commit:
+        description: "Enviar apenas como rascunho (--noCommit) sem submeter para certificação"
+        type: boolean
+        required: false
+        default: false
+
+# Só lê os assets do Release (gh release download).
+permissions:
+  contents: read
+
+jobs:
+  publish-msstore:
+    name: Publish to Microsoft Store (msstore CLI)
+    runs-on: windows-latest
+    steps:
+      - name: Verificar se os secrets da Microsoft Store estão configurados
+        id: check-secrets
+        shell: pwsh
+        env:
+          TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TENANT_ID) -or
+              [string]::IsNullOrWhiteSpace($env:SELLER_ID) -or
+              [string]::IsNullOrWhiteSpace($env:CLIENT_ID) -or
+              [string]::IsNullOrWhiteSpace($env:CLIENT_SECRET)) {
+            Write-Output "::warning::Secrets da Microsoft Store (MSSTORE_TENANT_ID, MSSTORE_SELLER_ID, MSSTORE_CLIENT_ID, MSSTORE_CLIENT_SECRET) incompletos. Configure em Settings > Secrets > Actions."
+            "has_secrets=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } else {
+            "has_secrets=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
+
+      - name: Determinar Tag da Release
+        if: steps.check-secrets.outputs.has_secrets == 'true'
+        id: vars
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $tag = $env:INPUT_TAG
+          if ([string]::IsNullOrWhiteSpace($tag) -and $env:REF_TYPE -eq "tag") {
+            $tag = $env:REF_NAME
+          }
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            Write-Output "::error::Nenhuma tag de release informada: release_tag está vazio e o ref atual ($($env:REF_NAME)) não é uma tag. Rode de novo informando release_tag (ex.: v2.12.0)."
+            exit 1
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Baixar pacote MSIX do Release
+        if: steps.check-secrets.outputs.has_secrets == 'true'
+        id: download
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.vars.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          New-Item -ItemType Directory -Force -Path ./dist-msix | Out-Null
+          $msix = $null
+          for ($i = 0; $i -lt 6; $i++) {
+            gh release download $env:TAG --repo $env:REPO --pattern "USKMaker_v*.msix" --dir ./dist-msix --clobber 2>$null
+            $msix = Get-ChildItem ./dist-msix/USKMaker_v*.msix -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($msix) { break }
+            Write-Host "Aguardando pacote MSIX ficar disponível no release $($env:TAG)..."
+            Start-Sleep -Seconds 5
+          }
+          if (-not $msix) {
+            Write-Output "::error::Nenhum arquivo USKMaker_v*.msix encontrado no release $($env:TAG)."
+            exit 1
+          }
+          Write-Host "MSIX baixado: $($msix.FullName) ($($msix.Length) bytes)"
+          "msix_path=$($msix.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Instalar Microsoft Store Developer CLI
+        if: steps.check-secrets.outputs.has_secrets == 'true'
+        uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
+
+      - name: Autenticar no Partner Center
+        if: steps.check-secrets.outputs.has_secrets == 'true'
+        shell: pwsh
+        env:
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+        run: |
+          msstore reconfigure `
+            --tenantId $env:MSSTORE_TENANT_ID `
+            --sellerId $env:MSSTORE_SELLER_ID `
+            --clientId $env:MSSTORE_CLIENT_ID `
+            --clientSecret $env:MSSTORE_CLIENT_SECRET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publicar MSIX na Microsoft Store
+        if: steps.check-secrets.outputs.has_secrets == 'true'
+        shell: pwsh
+        env:
+          MSIX_PATH: ${{ steps.download.outputs.msix_path }}
+          NO_COMMIT: ${{ inputs.no_commit }}
+        run: |
+          $argsList = @(
+            "publish",
+            $env:MSIX_PATH,
+            "--appId", "9PM26VDJM55R",
+            "--replacePackages",
+            "--uploadTimeout", "600"
+          )
+          if ($env:NO_COMMIT -eq "true") {
+            $argsList += "--noCommit"
+          }
+          msstore @argsList
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
