@@ -522,3 +522,21 @@ def test_gold_lrc_round_trips_through_the_app_parser():
     assert [t for _, t in jit] == ["um dois", "tres"]
     assert all(abs(a - b) <= 0.4 + 0.01 for (a, _), b in zip(jit, (1.25, 65.5)))
     assert jit == parse_lrc(library_replay.gold_lrc_text(gw, jitter_s=0.4))  # semente fixa
+
+
+def test_gold_lrc_jitter_nao_inverte_linhas():
+    # Um .lrc real nunca tem linha fora de ordem. Com linhas a 1 s e ±2 s de
+    # jitter, o jitter cru invertia linhas; o parse_lrc as reordena pelo tempo
+    # e o match_lrc_to_lines casava o refrão com a repetição errada (Alice
+    # Deejay: 13 de 33 linhas, todas ~65 s adiante; a música foi de 0,82 a 0
+    # em w_1s). Ordenado, o texto sai na ordem da letra e cada linha continua
+    # a menos de 2 s do gold.
+    gw = [{"text": "refrao" if i % 2 else "verso", "start": 10.0 + i, "end": 10.5 + i, "line_index": i}
+          for i in range(40)]
+    text = library_replay.gold_lrc_text(gw, jitter_s=2.0)
+    lines = [ln[ln.index("]") + 1:] for ln in text.splitlines()]
+    assert lines == [w["text"] for w in gw]
+    from pipeline.align import parse_lrc
+    lrc = parse_lrc(text)
+    assert [t for _, t in lrc] == lines
+    assert all(abs(t - w["start"]) <= 2.0 + 0.01 for (t, _), w in zip(lrc, gw))
