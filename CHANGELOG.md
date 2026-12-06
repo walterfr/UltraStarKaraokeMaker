@@ -9,6 +9,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 ### Adicionado
 
 - **Publicação automática na Microsoft Store:** o workflow `.github/workflows/publish-msstore.yml` (encadeado em `build-windows.yml` nas tags `v*`) baixa o `USKMaker_v*.msix` gerado no Release e publica na Microsoft Store (`9PM26VDJM55R`) via `msstore` CLI, com suporte a disparo manual em modo rascunho (`--noCommit`).
+- **Aviso de idioma no resultado:** quando a auto-transcrição percebe que a voz está em outro idioma que o escolhido, o aviso agora aparece no resumo do fim da geração, não só no log.
+- **Aviso de letra curta:** ao colar a letra, o app avisa quando há poucas palavras para a duração do áudio (menos de 30 por minuto), sinal de refrão repetido que ficou de fora. Medido nos 1956 charts da biblioteca de referência: dispara em 2,8% das letras completas e em 30% das letras sem as repetições (nas músicas em que a repetição é ao menos 30% da letra).
 
 ## [2.13.0] - 2026-12-04
 

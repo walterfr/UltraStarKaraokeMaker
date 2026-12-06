@@ -96,6 +96,7 @@ const STRINGS = {
     lyricWarnBis: "Marcação \"(bis)\" encontrada — substitua pela repetição escrita por extenso.",
     lyricWarnSection: "Linha de seção como \"[Refrão]\"/\"[Verse]\" encontrada — remova; o arquivo deve conter apenas o texto cantado.",
     lyricWarnLrc: "Timestamps de arquivo .lrc encontrados (\"[00:12]\") — cole a letra pura, sem marcações de tempo; a sincronização é feita pelo próprio USKMaker.",
+    lyricWarnFewWords: "Poucas palavras para a duração do áudio ({wpm} por minuto) — confira se não faltam refrões ou trechos repetidos. Cada repetição cantada precisa estar na letra.",
 
     // ---- campos ----
     titleLabel: "Título",
@@ -266,6 +267,9 @@ const STRINGS = {
     resultCtcLow:
       "{pct}% das notas estão em linhas que o alinhador achou difíceis de ouvir (coro, " +
       "vocal muito esticado ou processado) - vale conferir as linhas marcadas em vermelho na revisão.",
+    resultLangMismatch:
+      "A voz parece estar em \"{detected}\" ({pct}% de confiança), mas o idioma escolhido foi \"{chosen}\". " +
+      "A letra foi transcrita em \"{chosen}\"; se estiver errado, troque o idioma e gere de novo.",
     resultReview: "Revisar alinhamento",
     resultReviewHint: "É a melhor forma de acertar trechos: você ajusta as notas sem gerar de novo, então conserta só o pedaço ruim sem mexer no que ficou bom.",
     resultOpenFolder: "Abrir pasta",
@@ -538,6 +542,7 @@ const STRINGS = {
     lyricWarnBis: "\"(bis)\" marker found — replace it with the repetition written out in full.",
     lyricWarnSection: "Section line like \"[Chorus]\"/\"[Verse]\" found — remove it; the lyrics should contain only the sung text.",
     lyricWarnLrc: ".lrc timestamps found (\"[00:12]\") — paste plain lyrics without timing marks; USKMaker does the syncing itself.",
+    lyricWarnFewWords: "Few words for the audio length ({wpm} per minute) — check that no chorus or repeated section is missing. Every sung repetition must be in the lyrics.",
 
     titleLabel: "Title",
     artistLabel: "Artist",
@@ -704,6 +709,9 @@ const STRINGS = {
     resultCtcLow:
       "{pct}% of the notes are in lines the aligner found hard to hear (choir, heavily " +
       "stretched or processed vocals) - worth checking the lines marked in red in the review.",
+    resultLangMismatch:
+      "The vocals sound like \"{detected}\" ({pct}% confidence), but the chosen language was \"{chosen}\". " +
+      "The lyrics were transcribed in \"{chosen}\"; if that is wrong, change the language and generate again.",
     resultReview: "Review alignment",
     resultReviewHint: "This is the best way to fix specific parts: you adjust the notes without generating again, so you fix only the bad bit without touching what came out good.",
     resultOpenFolder: "Open folder",

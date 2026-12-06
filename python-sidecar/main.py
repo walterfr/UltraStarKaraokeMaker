@@ -1247,6 +1247,7 @@ def run_pipeline(
     lyrics_file = Path(lyrics_path) if lyrics_path else None
     has_lyrics = bool(lyrics_file and lyrics_file.exists() and lyrics_file.read_text(encoding="utf-8").strip())
 
+    lang_warning = None
     if transcribe or not has_lyrics:
         console.print("[yellow]Nenhuma letra fornecida: iniciando auto-transcrição pelo áudio com Whisper...[/yellow]")
         debug_log("Auto-transcrição ativada: transcrevendo vocais...")
@@ -1262,6 +1263,7 @@ def run_pipeline(
             debug_log(f"Idioma por votação: {voted} (escolhido: {language})")
             if voted and voted[0] != language and voted[1] >= LANG_VOTE_WARN_PROB:
                 console.print(t("main.lang_mismatch", chosen=language, detected=voted[0], pct=voted[1] * 100))
+                lang_warning = {"chosen": language, "detected": voted[0], "pct": round(voted[1] * 100)}
         except Exception as exc:
             debug_log(f"Idioma por votação falhou (ignorado): {exc!r}")
         transcribed_lines = transcribe_lyrics(
@@ -1471,6 +1473,7 @@ def run_pipeline(
         transpose=transpose,
         creator=effective_creator,
     )
+    song.lang_warning = lang_warning
     debug_log("ETAPA 6 - build_song concluído, escrevendo .txt")
 
     # Romanização (opt-in): reescreve o texto das notas em romaji. Depois do

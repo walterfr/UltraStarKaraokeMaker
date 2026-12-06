@@ -18,6 +18,8 @@ export interface PipelineResult {
   // Índice das linhas a revisar (B3). Ausentes em executável antigo.
   suspectLines?: { startS: number; text: string }[];
   linesTotal?: number;
+  // Idioma da voz diferente do escolhido (D3). Ausente sem auto-transcrição.
+  langWarning?: { chosen: string; detected: string; pct: number } | null;
 }
 
 // Análise de assets de um pacote na tela de revisão (comando Rust analyze_package).

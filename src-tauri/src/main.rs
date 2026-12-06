@@ -353,6 +353,37 @@ struct PipelineResult {
     /// nota suspeita, mesmo critério da tela de revisão. `lines_total` = linhas.
     suspect_lines: Vec<SuspectLine>,
     lines_total: usize,
+    /// Aviso de idioma da auto-transcrição (D3), do `lang_warning` do
+    /// song_data.json (o `Song` do rust-core não guarda esse campo).
+    lang_warning: Option<LangWarning>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+struct LangWarning {
+    chosen: String,
+    detected: String,
+    pct: f64,
+}
+
+/// `lang_warning` do song_data.json; ausente, nulo ou malformado = sem aviso.
+fn lang_warning_from_json(text: &str) -> Option<LangWarning> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    serde_json::from_value(v.get("lang_warning")?.clone()).ok()
+}
+
+#[cfg(test)]
+mod lang_warning_tests {
+    use super::*;
+
+    #[test]
+    fn le_o_aviso_e_ignora_ausente_ou_nulo() {
+        let w = lang_warning_from_json(
+            r#"{"title":"x","lang_warning":{"chosen":"pt","detected":"en","pct":81}}"#,
+        );
+        assert_eq!(w.map(|w| (w.chosen, w.detected, w.pct)), Some(("pt".into(), "en".into(), 81.0)));
+        assert_eq!(lang_warning_from_json(r#"{"title":"x","lang_warning":null}"#), None);
+        assert_eq!(lang_warning_from_json(r#"{"title":"x"}"#), None);
+    }
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -941,6 +972,9 @@ async fn run_pipeline(
         .filter(|n| n.source.as_deref() == Some("ctc_low"))
         .count();
     let (suspect_lines, lines_total) = suspect_lines(&song);
+    let lang_warning = std::fs::read_to_string(&json_path)
+        .ok()
+        .and_then(|s| lang_warning_from_json(&s));
 
     Ok(PipelineResult {
         txt_path: txt_path.to_string_lossy().to_string(),
@@ -956,6 +990,7 @@ async fn run_pipeline(
         notes_ctc_low,
         suspect_lines,
         lines_total,
+        lang_warning,
     })
 }
 

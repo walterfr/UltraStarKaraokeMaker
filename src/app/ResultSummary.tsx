@@ -67,6 +67,15 @@ export default function ResultSummary({ result }: { result: PipelineResult }) {
               })}
             </div>
           )}
+        {result.langWarning && (
+          <div className="result-warning-banner">
+            ⚠ {t("resultLangMismatch", {
+              chosen: result.langWarning.chosen,
+              detected: result.langWarning.detected,
+              pct: Math.round(result.langWarning.pct),
+            })}
+          </div>
+        )}
         {!!result.suspectLines?.length && (
           <div className="field-hint warn">
             {t("resultSuspectLines", { n: result.suspectLines.length, m: result.linesTotal ?? 0 })}

@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - **Automated Microsoft Store publishing:** the `.github/workflows/publish-msstore.yml` workflow (chained from `build-windows.yml` on `v*` tags) downloads the generated `USKMaker_v*.msix` from the Release and publishes it to the Microsoft Store (`9PM26VDJM55R`) via `msstore` CLI, with optional manual draft mode (`--noCommit`).
+- **Language warning in the result:** when auto-transcription finds that the vocals are in a different language from the chosen one, the warning now shows in the end-of-generation summary, not only in the log.
+- **Short lyrics warning:** when you paste the lyrics, the app warns if there are few words for the audio length (under 30 per minute), a sign of a repeated chorus left out. Measured on the 1,956 charts of the reference library: fires on 2.8% of complete lyrics and on 30% of lyrics without the repetitions (in songs where repetition is at least 30% of the lyrics).
 
 ## [2.13.0] - 2026-12-04
 

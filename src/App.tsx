@@ -71,6 +71,12 @@ const LYRIC_CHECKS: { pattern: RegExp; key: StrKey }[] = [
   { pattern: /\[\d{1,2}:\d{2}/, key: "lyricWarnLrc" },
 ];
 
+// Letra com poucas palavras para a duração do áudio: provável refrão repetido
+// que não foi colado. Medido em 05/12 nos 1956 charts da gold (palavras / min
+// de áudio): letra completa < 30 em 2,8%; sem as linhas repetidas < 30 em 30%
+// das músicas em que a repetição é >= 30% da letra. Só dica (sinal fraco).
+const MIN_LYRICS_WPM = 30;
+
 function App() {
   const { t, lang } = useI18n();
   const saved = useMemo(loadSettings, []);
@@ -247,8 +253,12 @@ function App() {
     const lines = lyricsText.split("\n").filter((l) => l.trim()).length;
     const words = lyricsText.split(/\s+/).filter(Boolean).length;
     const warnings = LYRIC_CHECKS.filter((c) => c.pattern.test(lyricsText)).map((c) => t(c.key));
+    const minutes = trackDuration && trackDuration > 0 ? trackDuration / 60 : 0;
+    if (words > 0 && minutes > 0 && words / minutes < MIN_LYRICS_WPM) {
+      warnings.push(t("lyricWarnFewWords", { wpm: Math.round(words / minutes) }));
+    }
     return { lines, words, warnings };
-  }, [lyricsText, t]);
+  }, [lyricsText, trackDuration, t]);
 
   const durationBadges = useMemo(() => {
     const audioSec = trackDuration && trackDuration > 0 ? trackDuration : null;
@@ -343,6 +353,7 @@ function App() {
           text: `linha de teste número ${i + 1}`,
         })),
         linesTotal: 46,
+        langWarning: { chosen: "pt", detected: "en", pct: 81 },
       });
     } else if (s === "assets") {
       setAnalysis({

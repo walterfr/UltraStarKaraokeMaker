@@ -107,6 +107,9 @@ class Song:
     duet: bool = False
     p1_name: str | None = None
     p2_name: str | None = None
+    # Aviso de idioma da auto-transcrição (D3): {"chosen", "detected", "pct"}.
+    # Só vai no song_data.json (o .txt não usa) para o resumo do resultado.
+    lang_warning: dict | None = None
 
     def to_txt(self) -> str:
         lines: list[str] = []
