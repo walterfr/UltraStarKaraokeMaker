@@ -12,6 +12,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - **Aviso de idioma no resultado:** quando a auto-transcrição percebe que a voz está em outro idioma que o escolhido, o aviso agora aparece no resumo do fim da geração, não só no log.
 - **Aviso de letra curta:** ao colar a letra, o app avisa quando há poucas palavras para a duração do áudio (menos de 30 por minuto), sinal de refrão repetido que ficou de fora. Medido nos 1956 charts da biblioteca de referência: dispara em 2,8% das letras completas e em 30% das letras sem as repetições (nas músicas em que a repetição é ao menos 30% da letra).
 
+### Corrigido
+
+- **Versão da Microsoft Store sem os arquivos de IA:** o pacote MSIX guardava o código do sidecar e o script de instalação numa pasta em que o app não procura, então a instalação pela loja não conseguia preparar o ambiente nem gerar música. Afetava todos os MSIX até a v2.13.0.
+- **Versão da Microsoft Store sem atualizador próprio:** instalado pela loja, o app não oferece mais o instalador do GitHub, que criaria uma segunda cópia do USKMaker; a loja cuida das atualizações.
+
 ## [2.13.0] - 2026-12-04
 
 Aviso de idioma na auto-transcrição, folga mínima de 1 beat entre notas e código reorganizado.

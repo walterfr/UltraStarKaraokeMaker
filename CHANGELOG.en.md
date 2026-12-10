@@ -12,6 +12,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Language warning in the result:** when auto-transcription finds that the vocals are in a different language from the chosen one, the warning now shows in the end-of-generation summary, not only in the log.
 - **Short lyrics warning:** when you paste the lyrics, the app warns if there are few words for the audio length (under 30 per minute), a sign of a repeated chorus left out. Measured on the 1,956 charts of the reference library: fires on 2.8% of complete lyrics and on 30% of lyrics without the repetitions (in songs where repetition is at least 30% of the lyrics).
 
+### Fixed
+
+- **Microsoft Store version missing the AI files:** the MSIX package kept the sidecar code and the setup script in a folder the app does not look in, so a Store install could neither set up the environment nor generate songs. It affected every MSIX up to v2.13.0.
+- **Microsoft Store version without its own updater:** when installed from the Store, the app no longer offers the GitHub installer, which would create a second copy of USKMaker; the Store handles updates.
+
 ## [2.13.0] - 2026-12-04
 
 Language warning in auto-transcription, minimum 1-beat gap between notes, and reorganized code.

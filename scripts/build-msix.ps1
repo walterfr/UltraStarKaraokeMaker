@@ -32,7 +32,9 @@ if (-not (Test-Path $exePath)) {
 Copy-Item $exePath -Destination "$staging\USKMaker.exe"
 
 # Copia recursos essenciais (espelhando tauri.conf.json)
-$resDir = "$staging\resources"
+# O app so procura em _up_\ (layout do Tauri para resources "../", ver resolve_sidecar
+# em main.rs); em resources\ o app da loja nao achava o sidecar.
+$resDir = "$staging\_up_"
 $sidecarDir = "$resDir\python-sidecar"
 $pipelineDir = "$sidecarDir\pipeline"
 $scriptsDir = "$resDir\scripts"

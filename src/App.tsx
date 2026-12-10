@@ -5,6 +5,7 @@ import { open as openDialog, save as saveDialog, ask } from "@tauri-apps/plugin-
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { getVersion } from "@tauri-apps/api/app";
+import { resourceDir } from "@tauri-apps/api/path";
 import { check as checkOtaUpdate, Update as OtaUpdate } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import ReviewScreen from "./review/ReviewScreen";
@@ -299,7 +300,10 @@ function App() {
 
   useEffect(() => {
     getVersion().then(setAppVersion).catch(() => setAppVersion(""));
-    checkOtaUpdate()
+    // Instalado pela Microsoft Store (pasta WindowsApps): quem atualiza é a loja;
+    // o instalador do GitHub criaria um segundo USKMaker ao lado.
+    resourceDir()
+      .then((dir) => (/[\\/]WindowsApps[\\/]/i.test(dir) ? null : checkOtaUpdate()))
       .then((u) => {
         if (u?.available) setAvailableUpdate(u);
       })

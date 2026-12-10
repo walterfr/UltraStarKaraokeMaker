@@ -13,7 +13,7 @@
 - **Release local opcional**: O script `scripts/release.ps1` pode ser usado caso deseje compilar ou testar localmente.
 - **Bump de versão (o `release.ps1` NÃO faz isso)**: alterar à mão `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`; o `Cargo.lock` se atualiza sozinho com `cargo check --manifest-path src-tauri/Cargo.toml`. **Nunca fazer substituição global da versão antiga no `Cargo.lock`**: na v2.1.0 isso trocou também `webkit2gtk`, `webkit2gtk-sys` e `proc-macro-crate` (que estavam na 2.0.2), quebrou o CI do Windows (`failed to select a version for the requirement webkit2gtk = "^2" (locked to 2.1.0)`) e obrigou a reescrever o commit da release com push forçado na `main`. Antes de commitar, conferir com `git diff src-tauri/Cargo.lock`: só o bloco `name = "uskmaker"` pode mudar.
 - **Microsoft Store (`UltraStar Karaoke Maker` / `USKMaker`)**:
-  - **Status**: Aprovado e publicado na loja (10/11/2026).
+  - **Status**: aprovado em 10/11/2026; **removido da loja em 07/12/2026** (ver abaixo).
   - **Store ID**: `9PM26VDJM55R`
   - **URL**: `https://apps.microsoft.com/detail/9PM26VDJM55R`
   - **Package Family Name (PFN)**: `walterfr.UltraStarKaraokeMaker_13vxnhy6xyrz2`
@@ -24,6 +24,8 @@
   - **Automação**: `.github/workflows/publish-msstore.yml` via `msstore` CLI (`microsoft/microsoft-store-apppublisher`), encadeado em `build-windows.yml` em tags `v*` (e disparo manual via `workflow_dispatch`, com opção `no_commit=true` para validar em rascunho `--noCommit`). Validado ponta-a-ponta em **05/12/2026**: rascunho `--noCommit` no run `47533648087` (39 s) e submissão real da `v2.13.0` no run `47533896024` (`5m12s`, `Submission commit success!` → `Certification`).
   - **Secrets necessários**: `MSSTORE_TENANT_ID`, `MSSTORE_SELLER_ID`, `MSSTORE_CLIENT_ID`, `MSSTORE_CLIENT_SECRET` (locatário Entra ID permanente `walterfr.onmicrosoft.com`, app `USKMaker-Store-Publisher` com papel `Manager(Windows)`).
   - **Badge ativa**: presente nos cabeçalhos de `README.md` e `README.en.md`.
+  - **Removido da loja (constatado em 09/12/2026)**: página responde 410 `ProductNotFound`; catálogo alterado em 07/12 23:34 UTC, só com ação `License` e pacote 2.2.0 (a v2.13.0 nunca saiu). Antes, em 17/11, e-mail da Microsoft "Action required" (revisão periódica). **Motivo oficial ainda não lido** (relatório no Partner Center, exige login). Não reenviar antes de ler.
+  - **MSIX quebrado em todas as versões até a v2.13.0 (achado em 10/12)**: `build-msix.ps1` punha o sidecar em `resources\`, mas `resolve_sidecar`/`resolve_setup_script` só procuram em `_up_\` e na raiz; corrigido para `_up_\`. Não aparece nesta máquina nem em teste local, porque `CARGO_MANIFEST_DIR` acha o repo antes: **testar MSIX só com o `.exe` do CI**. Versão da loja também não usa mais o updater do Tauri (`WindowsApps` no `resourceDir`). Falta testar o MSIX instalado de verdade (setup com `%LOCALAPPDATA%` virtualizado).
 - **itch.io (`walterfr/uskmaker`)**:
   - **URL**: `https://walterfr.itch.io/uskmaker`
   - **Automação**: `.github/workflows/publish-itch.yml` via Butler CLI oficial.
