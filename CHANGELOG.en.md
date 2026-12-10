@@ -4,7 +4,9 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
-## [Unreleased]
+## [2.13.1] - 2026-12-10
+
+Fixes the Microsoft Store version, which could not set up the AI environment, and adds language and short lyrics warnings.
 
 ### Added
 
