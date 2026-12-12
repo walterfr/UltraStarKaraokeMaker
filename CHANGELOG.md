@@ -4,6 +4,14 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Não lançado]
+
+### Corrigido
+
+- **Melodia MIDI ao pausar (#44):** pausar com o playhead em cima de uma nota deixava o som da melodia ligado; agora ele para junto com o áudio.
+- **Nome da nota no inspetor (#47):** o pitch da nota selecionada mostra também o nome da nota (ex.: `-5 (G3)`).
+- **Revisão em telas grandes (#45):** a tela de revisão usa a largura toda da janela e a área das notas cresce com a altura (antes ficava presa em 380 px); a tela rola quando não cabe.
+
 ## [2.13.1] - 2026-12-10
 
 Conserto da versão da Microsoft Store, que não conseguia preparar o ambiente de IA, e novos avisos de idioma e de letra curta.
