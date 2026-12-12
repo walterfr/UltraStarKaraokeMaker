@@ -213,7 +213,8 @@ button.secondary {
 /* A tela de revisão precisa de largura: quando ela está montada, o #root
    abandona o max-width de formulário. */
 #root:has(.review-screen) {
-  max-width: 1500px;
+  max-width: none;
+  overflow-y: auto; /* body tem overflow hidden: a revisão rola aqui, já que o canvas cresce com a janela */
 }
 
 .review-header {
@@ -392,7 +393,7 @@ button.secondary {
 
 .review-canvas {
   width: 100%;
-  height: 380px;
+  height: clamp(380px, 60vh, 1400px); /* acompanha a janela (issue #45) */
   display: block;
   background: #121218;
   border: 1px solid #262632;
@@ -945,7 +946,7 @@ button:focus-visible {
 .verse-list {
   width: 210px;
   flex-shrink: 0;
-  max-height: 380px;
+  max-height: clamp(380px, 60vh, 1400px);
   overflow-y: auto;
   background: #17171f;
   border: 1px solid #262632;

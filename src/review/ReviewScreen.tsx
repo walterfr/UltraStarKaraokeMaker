@@ -1283,6 +1283,13 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       recorderRef.current.reset();
       recordUndoTakenRef.current = false;
       cancelClicks();
+      // Melodia MIDI: o loop só silencia enquanto toca; pausar em cima de
+      // uma nota deixava o oscilador soando (issue #44).
+      if (synthNodesRef.current) {
+        const { gain } = synthNodesRef.current;
+        gain.gain.setTargetAtTime(0, gain.context.currentTime, 0.015);
+        activeSynthPitchRef.current = null;
+      }
     }
   }, [playing, cancelClicks]);
 

@@ -1,6 +1,7 @@
 import { useI18n } from "../i18n";
 import { LOW_CONFIDENCE_COLOR, SOURCE_COLORS, isLowConfidenceAnchor } from "./noteFlags";
 import { beatDuration, beatToSec, type USNote, type USSong } from "./songTypes";
+import { midiName } from "./pianoLayout";
 
 // Inspetor da nota selecionada: sílaba, início, duração, pitch, tipo, quebra
 // de frase e proveniência. Edita pela mesma função `mutate` da Revisão (undo).
@@ -66,7 +67,9 @@ export default function NoteInspector({
         />
       </div>
       <div className="field-group">
-        <label>{t("revPitch")}</label>
+        <label>
+          {t("revPitch")} ({midiName(sel.pitch + 60)})
+        </label>
         <input
           type="number"
           value={sel.pitch}
