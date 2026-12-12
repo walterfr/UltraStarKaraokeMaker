@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Duet in the review (#46):** "Duet" box in the review toolbar; in duet mode each note gets a coloured strip with its singer (P1 blue, P2 pink, both lilac), the inspector shows and changes the singer of the note (or of the selected group), and keys `1`, `2` and `3` move the selected note's line to P1, P2 or both. A note with no singer takes the previous one's on save, so it doesn't vanish from the `.txt`.
+
 ### Fixed
 
 - **Setup estimate:** the setup screen promised ~2 GB and ~10 min; in the Store package test (Dec 10) the download took ~1 h (the PyTorch build for GPUs alone is ~2.7 GB). The text now says several GB and 10 min to 1 h.

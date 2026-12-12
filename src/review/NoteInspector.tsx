@@ -2,6 +2,18 @@ import { useI18n } from "../i18n";
 import { LOW_CONFIDENCE_COLOR, SOURCE_COLORS, isLowConfidenceAnchor } from "./noteFlags";
 import { beatDuration, beatToSec, type USNote, type USSong } from "./songTypes";
 import { midiName } from "./pianoLayout";
+import { SINGER_COLORS, effectiveSinger } from "./duet";
+
+function SingerOptions() {
+  const { t } = useI18n();
+  return (
+    <>
+      <option value="1">{t("revSingerP1")}</option>
+      <option value="2">{t("revSingerP2")}</option>
+      <option value="3">{t("revSingerBoth")}</option>
+    </>
+  );
+}
 
 // Inspetor da nota selecionada: sílaba, início, duração, pitch, tipo, quebra
 // de frase e proveniência. Edita pela mesma função `mutate` da Revisão (undo).
@@ -92,6 +104,21 @@ export default function NoteInspector({
           <option value="G">{t("revTypeGoldenRap")}</option>
         </select>
       </div>
+      {song.duet && (
+        <div className="field-group">
+          <label>{t("revSinger")}</label>
+          <select
+            value={effectiveSinger(song.notes, selected)}
+            style={{ borderColor: SINGER_COLORS[effectiveSinger(song.notes, selected)] }}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              mutate((d) => void (d.notes[selected].singer = v));
+            }}
+          >
+            <SingerOptions />
+          </select>
+        </div>
+      )}
       <div className="field-group inspector-side">
         <label className="checkbox-line">
           <input
@@ -130,10 +157,14 @@ export function GroupInspector({
   count,
   onSetType,
   onDelete,
+  duet,
+  onSetSinger,
 }: {
   count: number;
   onSetType: (value: string) => void;
   onDelete: () => void;
+  duet: boolean;
+  onSetSinger: (singer: number) => void;
 }) {
   const { t } = useI18n();
   return (
@@ -160,6 +191,23 @@ export function GroupInspector({
           <option value="R">{t("revTypeRap")}</option>
           <option value="G">{t("revTypeGoldenRap")}</option>
         </select>
+
+        {duet && (
+          <>
+            <label>{t("revSinger")}</label>
+            <select
+              value=""
+              onChange={(e) => {
+                if (!e.target.value) return;
+                onSetSinger(Number(e.target.value));
+                e.target.value = "";
+              }}
+            >
+              <option value="">—</option>
+              <SingerOptions />
+            </select>
+          </>
+        )}
 
         <button
           className="danger"

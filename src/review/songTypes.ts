@@ -13,6 +13,8 @@ export interface USNote {
   // Confiança fonética medida (WordTiming.score em align.py), herdada da
   // palavra de origem. Ausente em pacotes gerados antes desse campo existir.
   score?: number | null;
+  // Dueto: 0 solo, 1 P1, 2 P2, 3 ambos (ver duet.ts). Ignorado fora de dueto.
+  singer?: number;
 }
 
 export interface USSong {
@@ -41,6 +43,9 @@ export interface USSong {
   creator: string;
   notes: USNote[];
   phrase_breaks_after_index: number[];
+  duet?: boolean;
+  p1_name?: string | null;
+  p2_name?: string | null;
 }
 
 export interface ReviewData {

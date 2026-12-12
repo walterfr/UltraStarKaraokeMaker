@@ -6,6 +6,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Dueto na revisão (#46):** caixa "Dueto" na barra da revisão; em dueto, cada nota ganha uma faixa colorida com o cantor (P1 azul, P2 rosa, ambos lilás), o inspetor mostra e troca o cantor da nota (ou do grupo selecionado) e as teclas `1`, `2` e `3` passam a linha da nota selecionada para P1, P2 ou ambos. Nota sem cantor herda o da anterior ao salvar, para não sumir do `.txt`.
+
 ### Corrigido
 
 - **Estimativa do setup:** a tela de configuração prometia ~2 GB e ~10 min; no teste do pacote da loja (10/12) o download levou ~1 h (só o PyTorch para GPU tem ~2,7 GB). O texto agora fala em vários GB e de 10 min a 1 h.
