@@ -8,6 +8,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Corrigido
 
+- **Estimativa do setup:** a tela de configuração prometia ~2 GB e ~10 min; no teste do pacote da loja (10/12) o download levou ~1 h (só o PyTorch para GPU tem ~2,7 GB). O texto agora fala em vários GB e de 10 min a 1 h.
 - **Melodia MIDI ao pausar (#44):** pausar com o playhead em cima de uma nota deixava o som da melodia ligado; agora ele para junto com o áudio.
 - **Nome da nota no inspetor (#47):** o pitch da nota selecionada mostra também o nome da nota (ex.: `-5 (G3)`).
 - **Revisão em telas grandes (#45):** a tela de revisão usa a largura toda da janela e a área das notas cresce com a altura (antes ficava presa em 380 px); a tela rola quando não cabe.
