@@ -4,6 +4,19 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Não lançado]
+
+### Adicionado
+
+- **Dueto na revisão (#46):** caixa "Dueto" na barra da revisão; em dueto, cada nota ganha uma faixa colorida com o cantor (P1 azul, P2 rosa, ambos lilás), o inspetor mostra e troca o cantor da nota (ou do grupo selecionado) e as teclas `1`, `2` e `3` passam a linha da nota selecionada para P1, P2 ou ambos. Nota sem cantor herda o da anterior ao salvar, para não sumir do `.txt`.
+
+### Corrigido
+
+- **Estimativa do setup:** a tela de configuração prometia ~2 GB e ~10 min; no teste do pacote da loja (10/12) o download levou ~1 h (só o PyTorch para GPU tem ~2,7 GB). O texto agora fala em vários GB e de 10 min a 1 h.
+- **Melodia MIDI ao pausar (#44):** pausar com o playhead em cima de uma nota deixava o som da melodia ligado; agora ele para junto com o áudio.
+- **Nome da nota no inspetor (#47):** o pitch da nota selecionada mostra também o nome da nota (ex.: `-5 (G3)`).
+- **Revisão em telas grandes (#45):** a tela de revisão usa a largura toda da janela e a área das notas cresce com a altura (antes ficava presa em 380 px); a tela rola quando não cabe.
+
 ## [2.13.1] - 2026-12-10
 
 Conserto da versão da Microsoft Store, que não conseguia preparar o ambiente de IA, e novos avisos de idioma e de letra curta.

@@ -4,6 +4,19 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Unreleased]
+
+### Added
+
+- **Duet in the review (#46):** "Duet" box in the review toolbar; in duet mode each note gets a coloured strip with its singer (P1 blue, P2 pink, both lilac), the inspector shows and changes the singer of the note (or of the selected group), and keys `1`, `2` and `3` move the selected note's line to P1, P2 or both. A note with no singer takes the previous one's on save, so it doesn't vanish from the `.txt`.
+
+### Fixed
+
+- **Setup estimate:** the setup screen promised ~2 GB and ~10 min; in the Store package test (Dec 10) the download took ~1 h (the PyTorch build for GPUs alone is ~2.7 GB). The text now says several GB and 10 min to 1 h.
+- **MIDI melody on pause (#44):** pausing with the playhead on a note left the melody sound on; it now stops together with the audio.
+- **Note name in the inspector (#47):** the selected note's pitch also shows the note name (e.g. `-5 (G3)`).
+- **Review on large screens (#45):** the review screen uses the full window width and the notes area grows with the height (it was stuck at 380 px); the screen scrolls when it does not fit.
+
 ## [2.13.1] - 2026-12-10
 
 Fixes the Microsoft Store version, which could not set up the AI environment, and adds language and short lyrics warnings.

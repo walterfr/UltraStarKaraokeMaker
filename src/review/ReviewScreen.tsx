@@ -90,6 +90,7 @@ import VolumeControl from "./VolumeControl";
 import VerseList from "./VerseList";
 import TimingLegend from "./TimingLegend";
 import NoteInspector, { GroupInspector } from "./NoteInspector";
+import { SINGER_COLORS, effectiveSinger, fillDuetSingers } from "./duet";
 
 // USKMaker - Fase 4: tela de revisão manual do alinhamento (estilo Yass).
 //
@@ -904,6 +905,11 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         ctx.roundRect(x, y, nw, nh, 3);
       }
       ctx.fill();
+      // Dueto (#46): faixa embaixo da nota com a cor do cantor
+      if (s.duet) {
+        ctx.fillStyle = SINGER_COLORS[effectiveSinger(s.notes, i)];
+        ctx.fillRect(x, y + nh - 3, nw, 3);
+      }
 
       if (isSel) {
         ctx.strokeStyle = "#ff9f43";
@@ -1283,6 +1289,13 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       recorderRef.current.reset();
       recordUndoTakenRef.current = false;
       cancelClicks();
+      // Melodia MIDI: o loop só silencia enquanto toca; pausar em cima de
+      // uma nota deixava o oscilador soando (issue #44).
+      if (synthNodesRef.current) {
+        const { gain } = synthNodesRef.current;
+        gain.gain.setTargetAtTime(0, gain.context.currentTime, 0.015);
+        activeSynthPitchRef.current = null;
+      }
     }
   }, [playing, cancelClicks]);
 
@@ -1664,6 +1677,29 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     });
     draw();
   }, [mutate, draw]);
+
+  // Dueto (#46, teclas 1/2/3): cantor das notas selecionadas ou, com uma
+  // nota só, da linha inteira dela (o caso comum: o dueto troca por linha).
+  const setSelectedSinger = useCallback(
+    (singer: number) => {
+      const s = songRef.current;
+      const sel = selectedRef.current;
+      if (!s?.duet) return;
+      let idxs = Array.from(multiSelectedRef.current);
+      if (idxs.length <= 1) {
+        if (sel === null) return;
+        const line = lineOf(s.notes.length, s.phrase_breaks_after_index, sel);
+        if (!line) return;
+        idxs = [];
+        for (let i = line.start; i <= line.end; i++) idxs.push(i);
+      }
+      mutate((d) => {
+        for (const i of idxs) d.notes[i].singer = singer;
+      });
+      draw();
+    },
+    [mutate, draw]
+  );
 
   // Âncora manual (C6, tecla H): o início da linha da nota selecionada é o
   // ponto atual da reprodução. De novo na mesma linha, troca o tempo.
@@ -2091,6 +2127,11 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         anchorSelectedLine();
         return;
       }
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && ["1", "2", "3"].includes(e.key) && songRef.current?.duet) {
+        e.preventDefault();
+        setSelectedSinger(Number(e.key));
+        return;
+      }
 
       const sel = selectedRef.current;
       const s = songRef.current;
@@ -2213,7 +2254,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [togglePlay, undo, redo, mutate, playNote, draw, toggleMic, jumpToNextSuspectLine, confirmSelectedLine, anchorSelectedLine, toggleRecording, toggleClick]);
+  }, [togglePlay, undo, redo, mutate, playNote, draw, toggleMic, jumpToNextSuspectLine, confirmSelectedLine, anchorSelectedLine, setSelectedSinger, toggleRecording, toggleClick]);
 
   // ------------------------------------------------------ ações pontuais
   // Generalização de deleteNote pra várias notas de uma vez (issue #11):
@@ -2542,7 +2583,13 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     setStatusMsg(null);
     setActionError(null);
     try {
-      const result = await invoke<SaveResult>("save_song", { outDir, song: s, lang });
+      // Dueto: nota sem cantor sumiria do .txt (o writer só grava P1/P2/ambos)
+      let toSave = s;
+      if (s.duet) {
+        toSave = { ...s, notes: s.notes.map((n) => ({ ...n })) };
+        fillDuetSingers(toSave.notes);
+      }
+      const result = await invoke<SaveResult>("save_song", { outDir, song: toSave, lang });
       setWarnings(result.warnings);
       setDirty(false);
       setStatusMsg(t("revSaved", { path: result.txtPath }));
@@ -2827,6 +2874,17 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
             <option value="vocals">{t("revListenVocals")}</option>
           </select>
         )}
+        <label className="checkbox-line" title={t("revDuetHint")}>
+          <input
+            type="checkbox"
+            checked={!!song.duet}
+            onChange={(e) => {
+              const on = e.target.checked;
+              mutate((d) => void (d.duet = on));
+            }}
+          />
+          {t("revDuet")}
+        </label>
         {micSupported && (
           <button
             className={micEnabled ? "mic-on" : undefined}
@@ -3085,6 +3143,12 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         <GroupInspector
           count={multiSelected.size}
           onSetType={(value) => setNotesType(Array.from(multiSelected), value)}
+          duet={!!song.duet}
+          onSetSinger={(singer) =>
+            mutate((d) => {
+              for (const i of multiSelected) d.notes[i].singer = singer;
+            })
+          }
           onDelete={() => deleteNotes(Array.from(multiSelected))}
         />
       )}

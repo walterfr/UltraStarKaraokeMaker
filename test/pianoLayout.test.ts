@@ -7,6 +7,7 @@ import { isBlackKey, keyAt, midiName, pianoLayout } from "../src/review/pianoLay
 test("nomes no mesmo padrão do piano lateral (C4 = MIDI 60)", () => {
   assert.equal(midiName(60), "C4");
   assert.equal(midiName(61), "C#4");
+  assert.equal(midiName(-5 + 60), "G3"); // pitch -5 do UltraStar (issue #47)
   assert.equal(midiName(51), "D#3");
   assert.equal(midiName(36), "C2");
   assert.equal(midiName(24), "C1");
