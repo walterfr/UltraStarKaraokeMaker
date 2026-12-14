@@ -4,10 +4,11 @@
 // nova, pacote antigo) sumiria do .txt; aqui ela herda o cantor da anterior.
 
 export const SINGER_COLORS: Record<number, string> = {
-  1: "#4da3ff",
-  2: "#ff6bb5",
-  3: "#b388ff",
+  1: "#22d3ee", // P1: ciano
+  2: "#ff4fa3", // P2: rosa/magenta
+  3: "#a3e635", // Ambos: verde-limão
 };
+export const SINGER_STRIP_HEIGHT = 4;
 
 interface HasSinger {
   singer?: number | null;
