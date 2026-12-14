@@ -4,6 +4,13 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Unreleased]
+
+### Fixed
+
+- **Review screen keeps header and footer fixed (#45):** the review screen now uses a `100vh` flex layout so the header, toolbar, piano keyboard and note inspector stay pinned in view while the piano roll fills the remaining space and redraws automatically (`ResizeObserver`) when panels open or close. Mouse wheel scrolling on the piano roll (non-passive `wheel` listener) and verse-list tracking now stay contained without scrolling the outer window.
+- **Duet color contrast and legend (#46):** singer strips in the review screen now use cyan (`P1`), pink (`P2`), and lime green (`Both`) at 4 px height, with a dedicated singer legend shown whenever duet mode is active.
+
 ## [2.14.0] - 2026-12-12
 
 Duet in the review screen and fixes reported by @AriesBreath (#44, #45, #46, #47).

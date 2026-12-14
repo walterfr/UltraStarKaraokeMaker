@@ -90,7 +90,7 @@ import VolumeControl from "./VolumeControl";
 import VerseList from "./VerseList";
 import TimingLegend from "./TimingLegend";
 import NoteInspector, { GroupInspector } from "./NoteInspector";
-import { SINGER_COLORS, effectiveSinger, fillDuetSingers } from "./duet";
+import { SINGER_COLORS, SINGER_STRIP_HEIGHT, effectiveSinger, fillDuetSingers } from "./duet";
 
 // USKMaker - Fase 4: tela de revisão manual do alinhamento (estilo Yass).
 //
@@ -131,7 +131,6 @@ interface Props {
 export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   const { t, lang } = useI18n();
   const [song, setSong] = useState<USSong | null>(null);
-  const hasSong = song !== null;
   const [audioPath, setAudioPath] = useState<string | null>(null);
   const [vocalsPath, setVocalsPath] = useState<string | null>(null);
   // Lyric timing table: the package's original .lrc, whether the panel is
@@ -157,6 +156,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   // qualquer nota do grupo move todas juntas.
   const [multiSelected, setMultiSelected] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
+  const hasCanvas = song !== null && !error;
   // Erro de uma AÇÃO (Salvar, Refazer vídeo) - separado de `error` de
   // propósito. `error` troca a tela inteira pela caixa de erro, o que é
   // certo quando o pacote nem carregou; numa falha ao SALVAR isso sumia com
@@ -909,7 +909,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       // Dueto (#46): faixa embaixo da nota com a cor do cantor
       if (s.duet) {
         ctx.fillStyle = SINGER_COLORS[effectiveSinger(s.notes, i)];
-        ctx.fillRect(x, y + nh - 3, nw, 3);
+        ctx.fillRect(x, y + nh - SINGER_STRIP_HEIGHT, nw, SINGER_STRIP_HEIGHT);
       }
 
       if (isSel) {
@@ -1483,7 +1483,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     const ro = new ResizeObserver(() => draw());
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [draw, hasSong]);
+  }, [draw, hasCanvas]);
 
   // ------------------------------------------------------------ playback
   const togglePlay = useCallback(() => {
@@ -2090,7 +2090,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     };
     canvas.addEventListener("wheel", handleWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", handleWheel);
-  }, [draw, hasSong]);
+  }, [draw, hasCanvas]);
 
   // ------------------------------------------------------------- teclado
   useEffect(() => {
@@ -3152,8 +3152,8 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         title={t("pianoKeyboardHint")}
       />
 
-      {hasSourceInfo && (
-        <TimingLegend notes={song.notes} />
+      {(hasSourceInfo || song.duet) && (
+        <TimingLegend notes={song.notes} showTiming={hasSourceInfo} duet={!!song.duet} />
       )}
 
       <ShortcutLegend

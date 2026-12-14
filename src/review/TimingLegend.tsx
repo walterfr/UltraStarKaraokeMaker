@@ -60,7 +60,8 @@ export default function TimingLegend({
       )}
       {duet && (
         <>
-          <span className="legend-title">{t("revSinger")}</span>
+          {showTiming && <span aria-hidden="true">|</span>}
+          <span className="legend-title">{t("revSinger")}:</span>
           {renderLegendChips("singer", singerItems)}
         </>
       )}

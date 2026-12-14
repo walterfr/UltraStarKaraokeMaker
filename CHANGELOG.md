@@ -4,6 +4,13 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Não lançado]
+
+### Corrigido
+
+- **Revisão com cabeçalho e rodapé fixos (#45):** a tela de revisão agora ocupa `100vh` em layout flexível — cabeçalho, barra de ferramentas, teclado e inspetor de nota ficam fixos na tela enquanto o piano roll ocupa o espaço restante e redesenha automaticamente (`ResizeObserver`) ao abrir/fechar o inspetor. A rolagem com o mouse sobre o piano roll (`wheel` não-passivo) e o acompanhamento da lista de versos ficaram contidos para não moverem a janela externa.
+- **Contraste das cores de dueto e legenda (#46):** as faixas de cantor na revisão mudaram para ciano (`P1`), rosa (`P2`) e verde-limão (`Ambos`) com 4 px de altura e ganharam legenda na barra de cores quando o modo dueto está ligado.
+
 ## [2.14.0] - 2026-12-12
 
 Dueto na tela de revisão e consertos relatados por @AriesBreath (#44, #45, #46, #47).

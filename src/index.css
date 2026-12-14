@@ -1422,7 +1422,7 @@ body { overflow: hidden; }
   #root { height: auto; }
   .app-shell { height: auto; min-height: 100vh; }
   .review-screen { height: auto; min-height: 100vh; }
-  .review-main { min-height: 320px; }
+  .review-main { flex: none; height: 360px; min-height: 320px; }
   .workspace { flex-direction: column; min-height: 0; }
   .ws-left, .ws-right { overflow: visible; min-height: 0; }
   .ws-left .lyrics-group textarea { flex: none; min-height: 150px; }
