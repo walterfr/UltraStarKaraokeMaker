@@ -170,21 +170,9 @@ Fully functional end to end through the GUI. All scoped milestones are complete:
 
 ## Support the project
 
-USKMaker is free and open source. If it helped you, consider supporting development — every bit helps keep the project maintained and improving:
+USKMaker is free and open source. If it helped you, consider supporting it through [GitHub Sponsors](https://github.com/sponsors/walterfr), [Ko-fi](https://ko-fi.com/walterfr) or [Buy Me a Coffee](https://buymeacoffee.com/walterfr).
 
-- ❤️ [GitHub Sponsors](https://github.com/sponsors/walterfr)
-- ☕ [Ko-fi](https://ko-fi.com/walterfr)
-- ☕ [Buy Me a Coffee](https://buymeacoffee.com/walterfr)
-
-### Pix (Brazil)
-
-Brazilian users can scan the QR code in their bank app, or use the **copy-and-paste** key below:
-
-<img src="docs/pix-qr.png" alt="Pix QR Code" width="200" />
-
-```
-00020101021126400014br.gov.bcb.pix0118walterfr@gmail.com5204000053039865802BR5915WALTER REBOUCAS6009FORTALEZA62070503***63045603
-```
+Pix (Brazil) and transfers in US dollars or euros (Wise): [walterfr.com.br/apoie](https://walterfr.com.br/apoie)
 
 ## Version history
 
