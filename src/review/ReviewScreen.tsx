@@ -131,6 +131,7 @@ interface Props {
 export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   const { t, lang } = useI18n();
   const [song, setSong] = useState<USSong | null>(null);
+  const hasSong = song !== null;
   const [audioPath, setAudioPath] = useState<string | null>(null);
   const [vocalsPath, setVocalsPath] = useState<string | null>(null);
   // Lyric timing table: the package's original .lrc, whether the panel is
@@ -1320,9 +1321,25 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
           if (idx !== activeVerseRef.current) {
             activeVerseRef.current = idx;
             setActiveVerse(idx);
-            document
-              .getElementById(`verse-item-${idx}`)
-              ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+            const el = document.getElementById(`verse-item-${idx}`);
+            const container = el?.closest(".verse-list") as HTMLElement | null;
+            if (el && container) {
+              const elRect = el.getBoundingClientRect();
+              const cRect = container.getBoundingClientRect();
+              const viewTop = cRect.top + container.clientTop;
+              const viewBottom = viewTop + container.clientHeight;
+              if (elRect.top < viewTop) {
+                container.scrollTo({
+                  top: container.scrollTop + (elRect.top - viewTop),
+                  behavior: "smooth",
+                });
+              } else if (elRect.bottom > viewBottom) {
+                container.scrollTo({
+                  top: container.scrollTop + (elRect.bottom - viewBottom),
+                  behavior: "smooth",
+                });
+              }
+            }
           }
         }
         // auto-scroll: mantém o playhead visível
@@ -1453,12 +1470,20 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     return () => cancelAnimationFrame(rafRef.current);
   }, [draw, clickGridFor, cancelClicks]);
 
-  // redesenho em resize da janela
+  // redesenho em resize da janela ou do próprio canvas (ex.: abrir inspetor/avisos)
   useEffect(() => {
     const onResize = () => draw();
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [draw]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => draw());
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  }, [draw, hasSong]);
 
   // ------------------------------------------------------------ playback
   const togglePlay = useCallback(() => {
@@ -2043,10 +2068,12 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     [noteAt, playNote]
   );
 
-  const onWheel = useCallback(
-    (e: React.WheelEvent<HTMLCanvasElement>) => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
+  // Listener wheel nativo não-passivo: impede rolagem externa ao usar o piano roll
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
       const rect = canvas.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const view = viewRef.current;
@@ -2060,9 +2087,10 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         view.start = Math.max(-1, view.start + e.deltaY / view.pxPerSec);
       }
       draw();
-    },
-    [draw]
-  );
+    };
+    canvas.addEventListener("wheel", handleWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", handleWheel);
+  }, [draw, hasSong]);
 
   // ------------------------------------------------------------- teclado
   useEffect(() => {
@@ -3097,7 +3125,6 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
             onMouseUp={onMouseUp}
             onMouseLeave={onCanvasLeave}
             onDoubleClick={onDoubleClick}
-            onWheel={onWheel}
           />
 
           <canvas

@@ -214,7 +214,19 @@ button.secondary {
    abandona o max-width de formulário. */
 #root:has(.review-screen) {
   max-width: none;
-  overflow-y: auto; /* body tem overflow hidden: a revisão rola aqui, já que o canvas cresce com a janela */
+  overflow: hidden;
+}
+
+.review-screen {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 18px;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+.review-screen > * {
+  flex-shrink: 0;
 }
 
 .review-header {
@@ -393,7 +405,8 @@ button.secondary {
 
 .review-canvas {
   width: 100%;
-  height: clamp(380px, 60vh, 1400px); /* acompanha a janela (issue #45) */
+  height: 100%;
+  box-sizing: border-box;
   display: block;
   background: #121218;
   border: 1px solid #262632;
@@ -935,6 +948,9 @@ button:focus-visible {
   cursor: pointer;
 }
 .review-main {
+  flex: 1 1 0;
+  min-height: 220px;
+  overflow: hidden;
   display: flex;
   gap: 0.5rem;
   align-items: stretch;
@@ -946,7 +962,9 @@ button:focus-visible {
 .verse-list {
   width: 210px;
   flex-shrink: 0;
-  max-height: clamp(380px, 60vh, 1400px);
+  height: 100%;
+  max-height: none;
+  box-sizing: border-box;
   overflow-y: auto;
   background: #17171f;
   border: 1px solid #262632;
@@ -1403,6 +1421,8 @@ body { overflow: hidden; }
   body { overflow: auto; }
   #root { height: auto; }
   .app-shell { height: auto; min-height: 100vh; }
+  .review-screen { height: auto; min-height: 100vh; }
+  .review-main { min-height: 320px; }
   .workspace { flex-direction: column; min-height: 0; }
   .ws-left, .ws-right { overflow: visible; min-height: 0; }
   .ws-left .lyrics-group textarea { flex: none; min-height: 150px; }
