@@ -4,6 +4,13 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Não lançado]
+
+### Corrigido
+
+- **Sobreposição em dueto (#52):** notas de cantores diferentes podem soar ao mesmo tempo, então não geram mais aviso de validação, e "Corrigir sobreposições automaticamente" não encurta mais a nota de um cantor por causa do outro. Notas "Ambos" contam nos dois, e um conflito real do mesmo cantor agora é achado mesmo com uma nota do outro no meio.
+- **Piano roll não muda mais de tamanho (#51):** a barra de propriedades da nota fica sempre visível, com altura fixa e mais baixa (desativada quando não há nota selecionada). A quebra de frase e o tempo da nota foram para a mesma linha dos campos, e as mensagens e os avisos de validação ficam à direita, com rolagem própria.
+
 ## [2.14.1] - 2026-12-14
 
 Correções na tela de revisão: cabeçalho/rodapé fixos na janela e contraste das cores de dueto (#45, #46).

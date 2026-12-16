@@ -52,7 +52,7 @@ fn default_note_type() -> String {
     ":".to_string()
 }
 
-/// Duas notas vizinhas que se sobrepõem no tempo: a primeira termina depois
+/// Duas notas seguidas do mesmo cantor que se sobrepõem no tempo: a primeira termina depois
 /// de a segunda começar. Índices são posições em `Song.notes`, e os tempos
 /// são BEATS (a mesma unidade da tela de revisão).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,19 +158,30 @@ impl Song {
     /// avisos de validação chegarem em português a quem usa o app em inglês
     /// (relatado pelo usuário, 07/09/2026).
     pub fn find_overlaps(&self) -> Vec<NoteOverlap> {
+        // Em dueto cada cantor é um bloco próprio no .txt: P1 e P2 podem cantar
+        // ao mesmo tempo, e só há conflito dentro do mesmo bloco (issue #52).
+        let tracks: &[&[i64]] = if self.duet { &[&[1, 3], &[2, 3]] } else { &[&[]] };
         let mut found = Vec::new();
-        for i in 0..self.notes.len().saturating_sub(1) {
-            let current_end = self.notes[i].start_beat + self.notes[i].duration_beats;
-            let next_start = self.notes[i + 1].start_beat;
-            if next_start < current_end {
-                found.push(NoteOverlap {
-                    first_index: i,
-                    first_end_beat: current_end,
-                    second_index: i + 1,
-                    second_start_beat: next_start,
-                });
+        for singers in tracks {
+            let idxs: Vec<usize> = (0..self.notes.len())
+                .filter(|&i| singers.is_empty() || singers.contains(&self.notes[i].singer))
+                .collect();
+            for pair in idxs.windows(2) {
+                let (a, b) = (&self.notes[pair[0]], &self.notes[pair[1]]);
+                let first_end_beat = a.start_beat + a.duration_beats;
+                if b.start_beat < first_end_beat {
+                    found.push(NoteOverlap {
+                        first_index: pair[0],
+                        first_end_beat,
+                        second_index: pair[1],
+                        second_start_beat: b.start_beat,
+                    });
+                }
             }
         }
+        // Par de notas "ambos" aparece nos dois blocos: avisa uma vez só.
+        found.sort_by_key(|o| (o.first_index, o.second_index));
+        found.dedup();
         found
     }
 

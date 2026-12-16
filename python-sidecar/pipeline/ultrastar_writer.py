@@ -216,15 +216,18 @@ class Song:
         """
         Verifica a regra da spec: notas não podem se sobrepor
         (start da próxima >= fim da anterior). Retorna lista de avisos.
+        Em dueto cada cantor é um bloco: P1 e P2 podem cantar juntos (issue #52).
         """
-        warnings = []
-        for i in range(len(self.notes) - 1):
-            current_end = self.notes[i].start_beat + self.notes[i].duration_beats
-            next_start = self.notes[i + 1].start_beat
-            if next_start < current_end:
-                warnings.append(t("writer.overlap", i=i, end=current_end,
-                                  j=i + 1, start=next_start))
-        return warnings
+        found = {}  # par (i, j) -> aviso; "ambos" aparece nos dois blocos
+        for singers in ({1, 3}, {2, 3}) if self.duet else (None,):
+            idxs = [i for i, n in enumerate(self.notes)
+                    if singers is None or n.singer in singers]
+            for i, j in zip(idxs, idxs[1:]):
+                end = self.notes[i].start_beat + self.notes[i].duration_beats
+                start = self.notes[j].start_beat
+                if start < end:
+                    found[i, j] = t("writer.overlap", i=i, end=end, j=j, start=start)
+        return [found[pair] for pair in sorted(found)]
 
     def write(self, path: str) -> None:
         warnings = self.validate_no_overlap()

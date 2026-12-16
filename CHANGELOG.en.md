@@ -4,6 +4,13 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Unreleased]
+
+### Fixed
+
+- **Overlaps in duets (#52):** notes from different singers may sound at the same time, so they no longer raise a validation warning, and "Auto-fix overlaps" no longer shortens one singer's note because of the other. "Both" notes count for the two singers, and a real conflict within one singer is now found even with a note from the other in between.
+- **Piano roll no longer changes size (#51):** the note property bar is always visible, with a fixed and shorter height (disabled when no note is selected). Phrase break and note time moved onto the same row as the fields, and messages and validation warnings sit on the right with their own scrolling.
+
 ## [2.14.1] - 2026-12-14
 
 Review screen fixes: pinned header and footer inside the window, and high-contrast duet colors (#45, #46).

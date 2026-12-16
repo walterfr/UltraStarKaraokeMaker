@@ -17,6 +17,7 @@ function SingerOptions() {
 
 // Inspetor da nota selecionada: sílaba, início, duração, pitch, tipo, quebra
 // de frase e proveniência. Edita pela mesma função `mutate` da Revisão (undo).
+// Sem nota selecionada continua na tela, vazio e desativado (issue #51).
 export default function NoteInspector({
   song,
   sel,
@@ -26,13 +27,17 @@ export default function NoteInspector({
   onDelete: deleteNote,
 }: {
   song: USSong;
-  sel: USNote;
-  selected: number;
+  sel: USNote | null;
+  selected: number | null;
   mutate: (fn: (draft: USSong) => void, snapshot?: boolean) => void;
   onTogglePhraseBreak: (idx: number) => void;
   onDelete: (idx: number) => void;
 }) {
   const { t } = useI18n();
+  const edit = (fn: (note: USNote) => void) => {
+    if (selected !== null) mutate((d) => fn(d.notes[selected]));
+  };
+  const singer = selected !== null ? effectiveSinger(song.notes, selected) : null;
   const sourceLabels: Record<string, string> = {
     anchor: t("revSourceAnchor"),
     fuzzy: t("revSourceFuzzy"),
@@ -45,23 +50,23 @@ export default function NoteInspector({
   };
 
   return (
-    <div className="note-inspector">
+    <fieldset className="note-inspector" disabled={sel === null}>
       <div className="field-group">
         <label>{t("revSyllable")}</label>
         <input
           type="text"
-          value={sel.text}
-          onChange={(e) => mutate((d) => void (d.notes[selected].text = e.target.value))}
+          value={sel?.text ?? ""}
+          onChange={(e) => edit((n) => void (n.text = e.target.value))}
         />
       </div>
       <div className="field-group">
         <label>{t("revStartBeat")}</label>
         <input
           type="number"
-          value={sel.start_beat}
+          value={sel?.start_beat ?? ""}
           onChange={(e) => {
             const v = parseInt(e.target.value, 10);
-            if (!isNaN(v)) mutate((d) => void (d.notes[selected].start_beat = v));
+            if (!isNaN(v)) edit((n) => void (n.start_beat = v));
           }}
         />
       </div>
@@ -70,33 +75,35 @@ export default function NoteInspector({
         <input
           type="number"
           min={1}
-          value={sel.duration_beats}
+          value={sel?.duration_beats ?? ""}
           onChange={(e) => {
             const v = parseInt(e.target.value, 10);
             if (!isNaN(v) && v >= 1)
-              mutate((d) => void (d.notes[selected].duration_beats = v));
+              edit((n) => void (n.duration_beats = v));
           }}
         />
       </div>
       <div className="field-group">
         <label>
-          {t("revPitch")} ({midiName(sel.pitch + 60)})
+          {t("revPitch")}
+          {sel && ` (${midiName(sel.pitch + 60)})`}
         </label>
         <input
           type="number"
-          value={sel.pitch}
+          value={sel?.pitch ?? ""}
           onChange={(e) => {
             const v = parseInt(e.target.value, 10);
-            if (!isNaN(v)) mutate((d) => void (d.notes[selected].pitch = v));
+            if (!isNaN(v)) edit((n) => void (n.pitch = v));
           }}
         />
       </div>
       <div className="field-group">
         <label>{t("revType")}</label>
         <select
-          value={sel.note_type}
-          onChange={(e) => mutate((d) => void (d.notes[selected].note_type = e.target.value))}
+          value={sel?.note_type ?? ""}
+          onChange={(e) => edit((n) => void (n.note_type = e.target.value))}
         >
+          {sel === null && <option value="">—</option>}
           <option value=":">{t("revTypeNormal")}</option>
           <option value="*">{t("revTypeGolden")}</option>
           <option value="F">{t("revTypeFreestyle")}</option>
@@ -108,13 +115,14 @@ export default function NoteInspector({
         <div className="field-group">
           <label>{t("revSinger")}</label>
           <select
-            value={effectiveSinger(song.notes, selected)}
-            style={{ borderColor: SINGER_COLORS[effectiveSinger(song.notes, selected)] }}
+            value={singer ?? ""}
+            style={singer !== null ? { borderColor: SINGER_COLORS[singer] } : undefined}
             onChange={(e) => {
               const v = Number(e.target.value);
-              mutate((d) => void (d.notes[selected].singer = v));
+              edit((n) => void (n.singer = v));
             }}
           >
+            {sel === null && <option value="">—</option>}
             <SingerOptions />
           </select>
         </div>
@@ -123,18 +131,21 @@ export default function NoteInspector({
         <label className="checkbox-line">
           <input
             type="checkbox"
-            checked={song.phrase_breaks_after_index.includes(selected)}
-            onChange={() => togglePhraseBreak(selected)}
+            checked={selected !== null && song.phrase_breaks_after_index.includes(selected)}
+            onChange={() => selected !== null && togglePhraseBreak(selected)}
           />
           {t("revPhraseBreak")}
         </label>
         <span className="note-time">
-          {t("revNoteTime", {
-            start: beatToSec(song, sel.start_beat).toFixed(2),
-            dur: (sel.duration_beats * beatDuration(song)).toFixed(2),
-          })}
+          {sel &&
+            t("revNoteTime", {
+              start: beatToSec(song, sel.start_beat).toFixed(2),
+              dur: (sel.duration_beats * beatDuration(song)).toFixed(2),
+            })}
         </span>
-        {sel.source != null && (
+      </div>
+      <div className="field-group inspector-side">
+        {sel?.source != null && (
           <span
             className="note-source"
             style={{ color: isLowConfidenceAnchor(sel) ? LOW_CONFIDENCE_COLOR : SOURCE_COLORS[sel.source] ?? "#9a9aa8" }}
@@ -144,11 +155,11 @@ export default function NoteInspector({
             {typeof sel.score === "number" && ` (${sel.score.toFixed(2)})`}
           </span>
         )}
-        <button className="danger" onClick={() => deleteNote(selected)}>
+        <button className="danger" onClick={() => selected !== null && deleteNote(selected)}>
           {t("revDeleteNote")}
         </button>
       </div>
-    </div>
+    </fieldset>
   );
 }
 
