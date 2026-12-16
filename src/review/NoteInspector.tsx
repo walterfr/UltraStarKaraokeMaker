@@ -15,6 +15,35 @@ function SingerOptions() {
   );
 }
 
+// Como o tempo da nota foi medido, com o score cru.
+function SourceLabel({ note }: { note: USNote }) {
+  const { t } = useI18n();
+  const sourceLabels: Record<string, string> = {
+    anchor: t("revSourceAnchor"),
+    fuzzy: t("revSourceFuzzy"),
+    realign: t("revSourceRealign"),
+    lrc: t("revSourceLrc"),
+    interpolated: t("revSourceInterp"),
+    ctc: t("revSourceCtc"),
+    ctc_low: t("revSourceCtcLow"),
+    confirmed: t("revSourceConfirmed"),
+  };
+  if (note.source == null) return null;
+  return (
+    <span
+      className="note-source"
+      style={{ color: isLowConfidenceAnchor(note) ? LOW_CONFIDENCE_COLOR : SOURCE_COLORS[note.source] ?? "#9a9aa8" }}
+    >
+      {sourceLabels[note.source] ?? note.source}
+      {/* score cru visível pra não fazer o revisor confiar cegamente num threshold arbitrário */}
+      {typeof note.score === "number" && ` (${note.score.toFixed(2)})`}
+    </span>
+  );
+}
+
+// Campos do inspetor sem nota selecionada.
+const NO_NOTE = { text: "", start_beat: "", duration_beats: "", pitch: "", note_type: "" };
+
 // Inspetor da nota selecionada: sílaba, início, duração, pitch, tipo, quebra
 // de frase e proveniência. Edita pela mesma função `mutate` da Revisão (undo).
 // Sem nota selecionada continua na tela, vazio e desativado (issue #51).
@@ -37,25 +66,15 @@ export default function NoteInspector({
   const edit = (fn: (note: USNote) => void) => {
     if (selected !== null) mutate((d) => fn(d.notes[selected]));
   };
+  const shown = sel ?? NO_NOTE;
   const singer = selected !== null ? effectiveSinger(song.notes, selected) : null;
-  const sourceLabels: Record<string, string> = {
-    anchor: t("revSourceAnchor"),
-    fuzzy: t("revSourceFuzzy"),
-    realign: t("revSourceRealign"),
-    lrc: t("revSourceLrc"),
-    interpolated: t("revSourceInterp"),
-    ctc: t("revSourceCtc"),
-    ctc_low: t("revSourceCtcLow"),
-    confirmed: t("revSourceConfirmed"),
-  };
-
   return (
     <fieldset className="note-inspector" disabled={sel === null}>
       <div className="field-group">
         <label>{t("revSyllable")}</label>
         <input
           type="text"
-          value={sel?.text ?? ""}
+          value={shown.text}
           onChange={(e) => edit((n) => void (n.text = e.target.value))}
         />
       </div>
@@ -63,7 +82,7 @@ export default function NoteInspector({
         <label>{t("revStartBeat")}</label>
         <input
           type="number"
-          value={sel?.start_beat ?? ""}
+          value={shown.start_beat}
           onChange={(e) => {
             const v = parseInt(e.target.value, 10);
             if (!isNaN(v)) edit((n) => void (n.start_beat = v));
@@ -75,7 +94,7 @@ export default function NoteInspector({
         <input
           type="number"
           min={1}
-          value={sel?.duration_beats ?? ""}
+          value={shown.duration_beats}
           onChange={(e) => {
             const v = parseInt(e.target.value, 10);
             if (!isNaN(v) && v >= 1)
@@ -90,7 +109,7 @@ export default function NoteInspector({
         </label>
         <input
           type="number"
-          value={sel?.pitch ?? ""}
+          value={shown.pitch}
           onChange={(e) => {
             const v = parseInt(e.target.value, 10);
             if (!isNaN(v)) edit((n) => void (n.pitch = v));
@@ -100,7 +119,7 @@ export default function NoteInspector({
       <div className="field-group">
         <label>{t("revType")}</label>
         <select
-          value={sel?.note_type ?? ""}
+          value={shown.note_type}
           onChange={(e) => edit((n) => void (n.note_type = e.target.value))}
         >
           {sel === null && <option value="">—</option>}
@@ -145,16 +164,7 @@ export default function NoteInspector({
         </span>
       </div>
       <div className="field-group inspector-side">
-        {sel?.source != null && (
-          <span
-            className="note-source"
-            style={{ color: isLowConfidenceAnchor(sel) ? LOW_CONFIDENCE_COLOR : SOURCE_COLORS[sel.source] ?? "#9a9aa8" }}
-          >
-            {sourceLabels[sel.source] ?? sel.source}
-            {/* score cru visível pra não fazer o revisor confiar cegamente num threshold arbitrário */}
-            {typeof sel.score === "number" && ` (${sel.score.toFixed(2)})`}
-          </span>
-        )}
+        {sel && <SourceLabel note={sel} />}
         <button className="danger" onClick={() => selected !== null && deleteNote(selected)}>
           {t("revDeleteNote")}
         </button>
