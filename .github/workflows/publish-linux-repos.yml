@@ -29,18 +29,34 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Job separado porque `secrets` não existe no `if` de job, e `if` só nos passos
+  # não basta: a imagem Docker da action do AUR é montada antes deles, e um 429
+  # do Docker Hub derrubou a v2.14.2 mesmo sem chave configurada.
+  check-secrets:
+    name: Check store credentials
+    runs-on: ubuntu-latest
+    outputs:
+      aur: ${{ steps.check.outputs.aur }}
+      snap: ${{ steps.check.outputs.snap }}
+    steps:
+      - id: check
+        env:
+          HAS_AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY != '' }}
+          HAS_SNAP_TOKEN: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+        run: |
+          echo "aur=$HAS_AUR_KEY" >> "$GITHUB_OUTPUT"
+          echo "snap=$HAS_SNAP_TOKEN" >> "$GITHUB_OUTPUT"
+
   publish-aur:
     name: Publish to AUR (uskmaker-bin)
+    needs: check-secrets
+    if: needs.check-secrets.outputs.aur == 'true'
     runs-on: ubuntu-latest
-    env:
-      HAS_AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY != '' }}
     steps:
       - name: Checkout
-        if: env.HAS_AUR_KEY == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Update PKGBUILD version and sha256
-        if: env.HAS_AUR_KEY == 'true'
         shell: bash
         run: |
           VER="${GITHUB_REF_NAME#v}"
@@ -50,7 +66,6 @@ jobs:
           sed -i "s/^sha256sums_x86_64=.*/sha256sums_x86_64=('${SHA256}')/" packaging/linux/aur/PKGBUILD
 
       - name: Deploy to AUR
-        if: env.HAS_AUR_KEY == 'true'
         uses: KSXGitHub/github-actions-deploy-aur@57967cab2d243303c73477c7f46ba36dbe8bd823 # v4.0.0
         with:
           pkgname: uskmaker-bin
@@ -62,16 +77,14 @@ jobs:
 
   publish-snap:
     name: Publish to Snap Store
+    needs: check-secrets
+    if: needs.check-secrets.outputs.snap == 'true'
     runs-on: ubuntu-latest
-    env:
-      HAS_SNAP_TOKEN: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
     steps:
       - name: Checkout
-        if: env.HAS_SNAP_TOKEN == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Update snapcraft.yaml version
-        if: env.HAS_SNAP_TOKEN == 'true'
         shell: bash
         run: |
           VER="${GITHUB_REF_NAME#v}"
@@ -79,14 +92,12 @@ jobs:
           sed -i "s|releases/download/v[^/]*/USKMaker_[^_]*_amd64.deb|releases/download/v${VER}/USKMaker_${VER}_amd64.deb|" packaging/linux/snap/snapcraft.yaml
 
       - name: Build Snap
-        if: env.HAS_SNAP_TOKEN == 'true'
         uses: canonical/action-build@3bdaa03e1ba6bf59a65f84a751d943d549a54e79 # v1
         id: build
         with:
           path: packaging/linux/snap
 
       - name: Publish to Snap Store
-        if: env.HAS_SNAP_TOKEN == 'true'
         uses: canonical/action-publish@214b86e5ca036ead1668c79afb81e550e6c54d40 # v1
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
