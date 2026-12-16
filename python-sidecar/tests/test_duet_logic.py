@@ -145,6 +145,22 @@ def test_split_duet_artists():
     assert split_duet_artists("Single Artist") == (None, None)
 
 
+def test_sobreposicao_so_conta_no_mesmo_cantor():
+    # Issue #52: P1 e P2 podem cantar ao mesmo tempo. Mesmos casos do rust-core.
+    def avisos(singers, duet=True):
+        song = _duet_song()
+        song.duet = duet
+        song.notes = [Note(start_beat=s, duration_beats=d, pitch=0, text="la", singer=c)
+                      for (s, d), c in zip([(0, 10), (2, 2), (5, 2)], singers)]
+        return len(song.validate_no_overlap())
+
+    assert avisos([2, 1, 1]) == 0
+    assert avisos([1, 2, 1]) == 1  # nota do P2 no meio nao esconde o conflito
+    assert avisos([3, 1, 2]) == 2  # "ambos" conflita com os dois
+    assert avisos([3, 3, 1]) == 1  # par repetido nos dois blocos avisa uma vez
+    assert avisos([2, 1, 1], duet=False) == 1
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failed = 0

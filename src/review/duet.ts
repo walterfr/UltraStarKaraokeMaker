@@ -24,6 +24,25 @@ export function effectiveSinger(notes: HasSinger[], i: number): number {
   return 1;
 }
 
+// Encurta o fim de cada nota que invade a seguinte do MESMO cantor. Em dueto
+// P1 e P2 podem cantar juntos; "ambos" conta nos dois (issue #52, mesma regra
+// do find_overlaps no rust-core). Espera as notas em ordem de início.
+export function fixOverlaps(
+  notes: (HasSinger & { start_beat: number; duration_beats: number })[],
+  duet: boolean,
+): void {
+  for (const track of duet ? [1, 2] : [0]) {
+    const own = notes.filter((_, i) => {
+      const s = duet ? effectiveSinger(notes, i) : 0;
+      return s === track || s === 3;
+    });
+    for (let i = 0; i < own.length - 1; i++) {
+      const room = own[i + 1].start_beat - own[i].start_beat;
+      if (own[i].duration_beats > room) own[i].duration_beats = Math.max(1, room);
+    }
+  }
+}
+
 // Antes de salvar em dueto: toda nota sem cantor recebe o efetivo.
 export function fillDuetSingers(notes: HasSinger[]): void {
   for (let i = 0; i < notes.length; i++) notes[i].singer = effectiveSinger(notes, i);

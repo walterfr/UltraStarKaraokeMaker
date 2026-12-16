@@ -461,15 +461,65 @@ button.secondary {
   margin-right: 0.2rem;
 }
 
-.note-inspector {
+/* Altura fixa de propósito: o piano roll fica com o que sobra da janela, então
+   qualquer variação aqui o faria pular ao selecionar nota (issue #51). */
+.inspector-bar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
   gap: 0.8rem;
+  height: 84px;
+  box-sizing: border-box;
+  margin-top: 0.4rem;
   background: #17171f;
   border: 1px solid #262632;
   border-radius: 8px;
-  padding: 0.8rem 1rem;
+  padding: 0.5rem 0.8rem;
+}
+.inspector-messages {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  gap: 0.5rem;
+}
+/* lado a lado, cada uma com a própria rolagem: "Salvo" não esconde os avisos */
+.inspector-messages > * {
+  flex: 1 1 0;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.8rem;
+}
+.note-inspector {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.6rem;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  flex: none;
+}
+.note-inspector:disabled {
+  opacity: 0.5;
+}
+.note-inspector .inspector-side {
+  width: 215px; /* fixa: o texto muda a cada nota e empurraria os avisos */
+  white-space: nowrap;
+}
+.note-inspector .checkbox-line {
+  margin: 0;
+}
+.note-inspector .note-source {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* janela estreita: campos em duas linhas e mensagens embaixo, ainda com altura fixa */
+@media (max-width: 1450px) {
+  .inspector-bar { flex-direction: column; height: 190px; gap: 0.4rem; }
+  .note-inspector { flex-wrap: wrap; }
 }
 .note-inspector .field-group {
   margin-bottom: 0;
@@ -477,7 +527,7 @@ button.secondary {
   flex: 0 0 auto;
 }
 .note-inspector input[type="number"] {
-  width: 110px;
+  width: 90px;
 }
 .note-inspector input[type="text"] {
   width: 140px;
@@ -486,8 +536,8 @@ button.secondary {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  margin-left: auto;
-  align-items: flex-end;
+  align-items: flex-start;
+  justify-content: flex-end;
 }
 .note-time {
   color: #9a9aa8;
@@ -939,6 +989,7 @@ button:focus-visible {
 
 /* Revisão: minimapa + painel de versos (07/2026) */
 .review-minimap {
+  box-sizing: border-box; /* sem isto a borda passa 2px e cria rolagem horizontal */
   width: 100%;
   height: 26px;
   display: block;

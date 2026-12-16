@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { effectiveSinger, fillDuetSingers, SINGER_COLORS } from "../src/review/duet.ts";
+import { effectiveSinger, fillDuetSingers, fixOverlaps, SINGER_COLORS } from "../src/review/duet.ts";
 
 function hexHueDegrees(hex: string): number {
   const r = parseInt(hex.slice(1, 3), 16) / 255;
@@ -51,4 +51,20 @@ test("SINGER_COLORS (issue #46): evita rosa vs lilás e mantém matizes bem sepa
       );
     }
   }
+});
+
+test("corrigir sobreposições em dueto não encurta nota do outro cantor (issue #52)", () => {
+  const run = (singers: number[], duet: boolean) => {
+    const notes = [[0, 10], [2, 2], [5, 2]].map(([start_beat, duration_beats], i) => ({
+      start_beat,
+      duration_beats,
+      singer: singers[i],
+    }));
+    fixOverlaps(notes, duet);
+    return notes.map((n) => n.duration_beats);
+  };
+  assert.deepEqual(run([2, 1, 1], true), [10, 2, 2]);
+  assert.deepEqual(run([1, 2, 1], true), [5, 2, 2]); // conflito real com P2 no meio
+  assert.deepEqual(run([3, 1, 2], true), [2, 2, 2]); // "ambos" conta nos dois
+  assert.deepEqual(run([2, 1, 1], false), [2, 2, 2]); // solo: cantor é ignorado
 });

@@ -135,6 +135,31 @@ fn no_overlap_in_clean_fixture() {
 }
 
 #[test]
+fn overlap_em_dueto_so_conta_dentro_do_mesmo_cantor() {
+    // Issue #52: P1 e P2 podem cantar ao mesmo tempo.
+    let mut song = load_fixture();
+    song.duet = true;
+    song.notes.truncate(3);
+    let spans = [(0, 10), (2, 2), (5, 2)];
+    for (n, (start, dur)) in song.notes.iter_mut().zip(spans) {
+        n.start_beat = start;
+        n.duration_beats = dur;
+    }
+    let mut pairs = |singers: [i64; 3]| -> Vec<(usize, usize)> {
+        for (n, s) in song.notes.iter_mut().zip(singers) {
+            n.singer = s;
+        }
+        song.find_overlaps().iter().map(|o| (o.first_index, o.second_index)).collect()
+    };
+    assert!(pairs([2, 1, 1]).is_empty(), "cantores diferentes não conflitam");
+    // nota do outro cantor no meio não esconde o conflito real
+    assert_eq!(pairs([1, 2, 1]), vec![(0, 2)]);
+    // "ambos" conflita com os dois, e o par repetido sai uma vez só
+    assert_eq!(pairs([3, 1, 2]), vec![(0, 1), (0, 2)]);
+    assert_eq!(pairs([3, 3, 1]), vec![(0, 1)]);
+}
+
+#[test]
 fn duet_writes_p1_p2_headers_and_two_blocks() {
     let mut song = load_fixture();
     song.duet = true;

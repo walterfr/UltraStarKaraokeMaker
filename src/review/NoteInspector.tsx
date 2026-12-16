@@ -15,23 +15,8 @@ function SingerOptions() {
   );
 }
 
-// Inspetor da nota selecionada: sílaba, início, duração, pitch, tipo, quebra
-// de frase e proveniência. Edita pela mesma função `mutate` da Revisão (undo).
-export default function NoteInspector({
-  song,
-  sel,
-  selected,
-  mutate,
-  onTogglePhraseBreak: togglePhraseBreak,
-  onDelete: deleteNote,
-}: {
-  song: USSong;
-  sel: USNote;
-  selected: number;
-  mutate: (fn: (draft: USSong) => void, snapshot?: boolean) => void;
-  onTogglePhraseBreak: (idx: number) => void;
-  onDelete: (idx: number) => void;
-}) {
+// Como o tempo da nota foi medido, com o score cru.
+function SourceLabel({ note }: { note: USNote }) {
   const { t } = useI18n();
   const sourceLabels: Record<string, string> = {
     anchor: t("revSourceAnchor"),
@@ -43,25 +28,64 @@ export default function NoteInspector({
     ctc_low: t("revSourceCtcLow"),
     confirmed: t("revSourceConfirmed"),
   };
-
+  if (note.source == null) return null;
   return (
-    <div className="note-inspector">
+    <span
+      className="note-source"
+      style={{ color: isLowConfidenceAnchor(note) ? LOW_CONFIDENCE_COLOR : SOURCE_COLORS[note.source] ?? "#9a9aa8" }}
+    >
+      {sourceLabels[note.source] ?? note.source}
+      {/* score cru visível pra não fazer o revisor confiar cegamente num threshold arbitrário */}
+      {typeof note.score === "number" && ` (${note.score.toFixed(2)})`}
+    </span>
+  );
+}
+
+// Campos do inspetor sem nota selecionada.
+const NO_NOTE = { text: "", start_beat: "", duration_beats: "", pitch: "", note_type: "" };
+
+// Inspetor da nota selecionada: sílaba, início, duração, pitch, tipo, quebra
+// de frase e proveniência. Edita pela mesma função `mutate` da Revisão (undo).
+// Sem nota selecionada continua na tela, vazio e desativado (issue #51).
+export default function NoteInspector({
+  song,
+  sel,
+  selected,
+  mutate,
+  onTogglePhraseBreak: togglePhraseBreak,
+  onDelete: deleteNote,
+}: {
+  song: USSong;
+  sel: USNote | null;
+  selected: number | null;
+  mutate: (fn: (draft: USSong) => void, snapshot?: boolean) => void;
+  onTogglePhraseBreak: (idx: number) => void;
+  onDelete: (idx: number) => void;
+}) {
+  const { t } = useI18n();
+  const edit = (fn: (note: USNote) => void) => {
+    if (selected !== null) mutate((d) => fn(d.notes[selected]));
+  };
+  const shown = sel ?? NO_NOTE;
+  const singer = selected !== null ? effectiveSinger(song.notes, selected) : null;
+  return (
+    <fieldset className="note-inspector" disabled={sel === null}>
       <div className="field-group">
         <label>{t("revSyllable")}</label>
         <input
           type="text"
-          value={sel.text}
-          onChange={(e) => mutate((d) => void (d.notes[selected].text = e.target.value))}
+          value={shown.text}
+          onChange={(e) => edit((n) => void (n.text = e.target.value))}
         />
       </div>
       <div className="field-group">
         <label>{t("revStartBeat")}</label>
         <input
           type="number"
-          value={sel.start_beat}
+          value={shown.start_beat}
           onChange={(e) => {
             const v = parseInt(e.target.value, 10);
-            if (!isNaN(v)) mutate((d) => void (d.notes[selected].start_beat = v));
+            if (!isNaN(v)) edit((n) => void (n.start_beat = v));
           }}
         />
       </div>
@@ -70,33 +94,35 @@ export default function NoteInspector({
         <input
           type="number"
           min={1}
-          value={sel.duration_beats}
+          value={shown.duration_beats}
           onChange={(e) => {
             const v = parseInt(e.target.value, 10);
             if (!isNaN(v) && v >= 1)
-              mutate((d) => void (d.notes[selected].duration_beats = v));
+              edit((n) => void (n.duration_beats = v));
           }}
         />
       </div>
       <div className="field-group">
         <label>
-          {t("revPitch")} ({midiName(sel.pitch + 60)})
+          {t("revPitch")}
+          {sel && ` (${midiName(sel.pitch + 60)})`}
         </label>
         <input
           type="number"
-          value={sel.pitch}
+          value={shown.pitch}
           onChange={(e) => {
             const v = parseInt(e.target.value, 10);
-            if (!isNaN(v)) mutate((d) => void (d.notes[selected].pitch = v));
+            if (!isNaN(v)) edit((n) => void (n.pitch = v));
           }}
         />
       </div>
       <div className="field-group">
         <label>{t("revType")}</label>
         <select
-          value={sel.note_type}
-          onChange={(e) => mutate((d) => void (d.notes[selected].note_type = e.target.value))}
+          value={shown.note_type}
+          onChange={(e) => edit((n) => void (n.note_type = e.target.value))}
         >
+          {sel === null && <option value="">—</option>}
           <option value=":">{t("revTypeNormal")}</option>
           <option value="*">{t("revTypeGolden")}</option>
           <option value="F">{t("revTypeFreestyle")}</option>
@@ -108,13 +134,14 @@ export default function NoteInspector({
         <div className="field-group">
           <label>{t("revSinger")}</label>
           <select
-            value={effectiveSinger(song.notes, selected)}
-            style={{ borderColor: SINGER_COLORS[effectiveSinger(song.notes, selected)] }}
+            value={singer ?? ""}
+            style={singer !== null ? { borderColor: SINGER_COLORS[singer] } : undefined}
             onChange={(e) => {
               const v = Number(e.target.value);
-              mutate((d) => void (d.notes[selected].singer = v));
+              edit((n) => void (n.singer = v));
             }}
           >
+            {sel === null && <option value="">—</option>}
             <SingerOptions />
           </select>
         </div>
@@ -123,32 +150,26 @@ export default function NoteInspector({
         <label className="checkbox-line">
           <input
             type="checkbox"
-            checked={song.phrase_breaks_after_index.includes(selected)}
-            onChange={() => togglePhraseBreak(selected)}
+            checked={selected !== null && song.phrase_breaks_after_index.includes(selected)}
+            onChange={() => selected !== null && togglePhraseBreak(selected)}
           />
           {t("revPhraseBreak")}
         </label>
         <span className="note-time">
-          {t("revNoteTime", {
-            start: beatToSec(song, sel.start_beat).toFixed(2),
-            dur: (sel.duration_beats * beatDuration(song)).toFixed(2),
-          })}
+          {sel &&
+            t("revNoteTime", {
+              start: beatToSec(song, sel.start_beat).toFixed(2),
+              dur: (sel.duration_beats * beatDuration(song)).toFixed(2),
+            })}
         </span>
-        {sel.source != null && (
-          <span
-            className="note-source"
-            style={{ color: isLowConfidenceAnchor(sel) ? LOW_CONFIDENCE_COLOR : SOURCE_COLORS[sel.source] ?? "#9a9aa8" }}
-          >
-            {sourceLabels[sel.source] ?? sel.source}
-            {/* score cru visível pra não fazer o revisor confiar cegamente num threshold arbitrário */}
-            {typeof sel.score === "number" && ` (${sel.score.toFixed(2)})`}
-          </span>
-        )}
-        <button className="danger" onClick={() => deleteNote(selected)}>
+      </div>
+      <div className="field-group inspector-side">
+        {sel && <SourceLabel note={sel} />}
+        <button className="danger" onClick={() => selected !== null && deleteNote(selected)}>
           {t("revDeleteNote")}
         </button>
       </div>
-    </div>
+    </fieldset>
   );
 }
 

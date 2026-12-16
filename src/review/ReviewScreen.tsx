@@ -90,7 +90,7 @@ import VolumeControl from "./VolumeControl";
 import VerseList from "./VerseList";
 import TimingLegend from "./TimingLegend";
 import NoteInspector, { GroupInspector } from "./NoteInspector";
-import { SINGER_COLORS, SINGER_STRIP_HEIGHT, effectiveSinger, fillDuetSingers } from "./duet";
+import { SINGER_COLORS, SINGER_STRIP_HEIGHT, effectiveSinger, fillDuetSingers, fixOverlaps } from "./duet";
 
 // USKMaker - Fase 4: tela de revisão manual do alinhamento (estilo Yass).
 //
@@ -2317,14 +2317,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   function autoFixOverlaps() {
     mutate((d) => {
       d.notes.sort((a, b) => a.start_beat - b.start_beat);
-      for (let i = 0; i < d.notes.length - 1; i++) {
-        const cur = d.notes[i];
-        const next = d.notes[i + 1];
-        const curEnd = cur.start_beat + cur.duration_beats;
-        if (curEnd > next.start_beat) {
-          cur.duration_beats = Math.max(1, next.start_beat - cur.start_beat);
-        }
-      }
+      fixOverlaps(d.notes, !!d.duet);
     });
     setWarnings([]);
     setStatusMsg(t("revOverlapsFixed"));
@@ -3166,7 +3159,10 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         ]}
       />
 
-      {multiSelected.size > 1 && (
+      {/* Sempre montada e de altura fixa: se aparecesse só com nota selecionada
+          ou com aviso, o piano roll mudaria de tamanho a cada clique (issue #51). */}
+      <div className="inspector-bar">
+      {multiSelected.size > 1 ? (
         <GroupInspector
           count={multiSelected.size}
           onSetType={(value) => setNotesType(Array.from(multiSelected), value)}
@@ -3178,9 +3174,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
           }
           onDelete={() => deleteNotes(Array.from(multiSelected))}
         />
-      )}
-
-      {multiSelected.size <= 1 && sel !== null && selected !== null && (
+      ) : (
         <NoteInspector
           song={song}
           sel={sel}
@@ -3191,6 +3185,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         />
       )}
 
+      <div className="inspector-messages" role="status">
       {statusMsg && <div className="result-box slim">{statusMsg}</div>}
       {actionError && (
         <div className="error-box">
@@ -3220,6 +3215,8 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
           </ul>
         </div>
       )}
+      </div>
+      </div>
       {!currentAudioFile && <div className="error-box">{t("revNoAudio")}</div>}
 
       {showTiming && (
