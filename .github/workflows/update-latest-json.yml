@@ -1,0 +1,37 @@
+name: Update OTA manifest (latest.json)
+
+# Chamado pelos builds de Windows e Linux depois de anexarem os pacotes ao
+# Release. O `concurrency` põe os dois em fila: quem roda por último vê as
+# assinaturas das duas plataformas. Para regerar à mão: aba Actions, com a tag.
+
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag do release (ex.: v2.14.2)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    name: Update latest.json
+    runs-on: ubuntu-latest
+    concurrency:
+      group: latest-json-${{ inputs.release_tag }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: |
+          python3 scripts/latest_json.py "$TAG" latest.json
+          gh release upload "$TAG" latest.json --clobber

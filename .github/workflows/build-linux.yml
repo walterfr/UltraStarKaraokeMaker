@@ -119,7 +119,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Extrair notas da versão do CHANGELOG.md e atualizar latest.json (OTA)
+      - name: Extrair notas da versão do CHANGELOG.md
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
@@ -135,31 +135,7 @@ jobs:
           $notesStr = ($notes -join "`n`n")
           [System.IO.File]::WriteAllText("release-notes.md", $notesStr, [System.Text.UTF8Encoding]::new($false))
 
-          $appimg = Get-ChildItem "src-tauri/target/release/bundle/appimage/*.AppImage" | Select-Object -First 1
-          $sigFile = "$($appimg.FullName).sig"
-          if ($appimg -and (Test-Path $sigFile)) {
-            $sig = [System.IO.File]::ReadAllText($sigFile, [System.Text.Encoding]::UTF8).Trim()
-            $url = "https://github.com/${{ github.repository }}/releases/download/$tag/$($appimg.Name)"
-            $platforms = @{}
-            try {
-              $existing = Invoke-RestMethod -Uri "https://github.com/${{ github.repository }}/releases/download/$tag/latest.json" -ErrorAction Stop
-              if ($existing.platforms) {
-                $existing.platforms.PSObject.Properties | ForEach-Object { $platforms[$_.Name] = $_.Value }
-              }
-            } catch {}
-            $entry = @{ signature = $sig; url = $url }
-            $platforms["linux-x86_64"] = $entry
-            $platforms["linux-x86_64-appimage"] = $entry
-            $latest = [ordered]@{
-              version = $ver
-              notes = $notesStr
-              pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-              platforms = $platforms
-            }
-            [System.IO.File]::WriteAllText("latest.json", ($latest | ConvertTo-Json -Depth 6), [System.Text.UTF8Encoding]::new($false))
-          }
-
-      - name: Anexar pacotes e manifesto OTA ao Release do GitHub
+      - name: Anexar pacotes ao Release do GitHub
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
@@ -170,7 +146,16 @@ jobs:
             src-tauri/target/release/bundle/rpm/*.rpm
             src-tauri/target/release/bundle/appimage/*.AppImage
             src-tauri/target/release/bundle/appimage/*.AppImage.sig
-            latest.json
+
+  update-latest-json:
+    name: Update OTA manifest
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    uses: ./.github/workflows/update-latest-json.yml
+    with:
+      release_tag: ${{ github.ref_name }}
 
   # AUR e Snap DEPOIS do .deb estar no Release (os dois baixam o .deb de lá).
   # Encadeado porque o `release: published` não dispara com o GITHUB_TOKEN.
