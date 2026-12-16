@@ -4,7 +4,9 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
-## [Unreleased]
+## [2.14.2] - 2026-12-16
+
+Review screen fixes: per-singer overlap checks in duets and a piano roll that no longer changes size (#51, #52).
 
 ### Fixed
 
