@@ -371,6 +371,19 @@ pub struct SaveResult {
     warnings: Vec<String>,
 }
 
+/// `.txt` do jogo que o Salvar reescreve. Até a v2.14.2 dueto saía da geração
+/// com dois: "<base> [DUET].txt" (sidecar) e "<base>.txt" (Rust), issue #56. Se
+/// na pasta só restou o [DUET], é nele que se grava, sem criar outro.
+fn chart_txt_path(dir: &std::path::Path, base: &str) -> PathBuf {
+    let plain = dir.join(format!("{base}.txt"));
+    let old_duet = dir.join(format!("{base} [DUET].txt"));
+    if old_duet.exists() && !plain.exists() {
+        old_duet
+    } else {
+        plain
+    }
+}
+
 #[tauri::command]
 pub fn save_song(out_dir: String, mut song: Song, lang: String) -> Result<SaveResult, String> {
     let dir = PathBuf::from(&out_dir);
@@ -389,10 +402,10 @@ pub fn save_song(out_dir: String, mut song: Song, lang: String) -> Result<SaveRe
             .replace("{err}", &e.to_string())
     })?;
 
-    let txt_path = dir.join(format!(
-        "{}.txt",
-        sanitize_path_component(&format!("{} - {}", song.artist, song.title))
-    ));
+    let txt_path = chart_txt_path(
+        &dir,
+        &sanitize_path_component(&format!("{} - {}", song.artist, song.title)),
+    );
     song.write(&txt_path).map_err(|e| {
         tr(&lang, "write_txt_path")
             .replace("{path}", &txt_path.display().to_string())
@@ -554,6 +567,30 @@ mod clean_extras_tests {
             assert!(!base.join(f).exists(), "auxiliar sobrou: {f}");
         }
         let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(test)]
+mod chart_txt_tests {
+    use super::chart_txt_path;
+
+    #[test]
+    fn salvar_reescreve_o_txt_de_dueto_antigo_em_vez_de_criar_outro() {
+        // Issue #56.
+        let dir = std::env::temp_dir().join(format!("usk_chart_txt_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let name = || {
+            let p = chart_txt_path(&dir, "A - B");
+            p.file_name().unwrap().to_string_lossy().to_string()
+        };
+        assert_eq!(name(), "A - B.txt");
+        std::fs::write(dir.join("A - B [DUET].txt"), b"x").unwrap();
+        assert_eq!(name(), "A - B [DUET].txt");
+        // com os dois, o editado é o sem sufixo (criado pelo Salvar antigo)
+        std::fs::write(dir.join("A - B.txt"), b"x").unwrap();
+        assert_eq!(name(), "A - B.txt");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

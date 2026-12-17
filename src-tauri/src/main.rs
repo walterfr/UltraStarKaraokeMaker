@@ -239,7 +239,7 @@ struct PipelineInput {
     #[serde(default)]
     with_stems: bool,
     /// Modo dueto: o sidecar lê as tags P1:/P2:/P1&P2: da letra e escreve o
-    /// formato de dueto (#P1/#P2, blocos P1/P2, sufixo [DUET]). Opt-in.
+    /// formato de dueto (#P1/#P2, blocos P1/P2). Opt-in.
     #[serde(default)]
     duet: bool,
     /// Backtrack: o áudio do pacote é o INSTRUMENTAL separado (sem voz-guia),
