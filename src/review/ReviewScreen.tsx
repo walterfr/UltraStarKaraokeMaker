@@ -219,8 +219,14 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
 
   const [synthEnabled, setSynthEnabled] = useState(false);
   const synthEnabledRef = useRef(false);
-  const synthNodesRef = useRef<{ osc: OscillatorNode; gain: GainNode } | null>(null);
-  const activeSynthPitchRef = useRef<number | null>(null);
+  // Uma voz por cantor: em dueto P1 e P2 soam juntos (issue #55); solo usa a 1ª.
+  const synthVoicesRef = useRef<{ osc: OscillatorNode; gain: GainNode; pitch: number | null }[]>([]);
+  const silenceSynth = useCallback(() => {
+    for (const v of synthVoicesRef.current) {
+      v.gain.gain.setTargetAtTime(0, v.gain.context.currentTime, 0.015);
+      v.pitch = null;
+    }
+  }, []);
 
   // Teclado MIDI (midiKeyboard.ts): ouvir as teclas por cima da música e
   // gravar o pitch das notas tocando junto. Por sessão, como o microfone -
@@ -287,8 +293,10 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       midiCleanupRef.current?.();
       keySynthRef.current?.allOff();
       try {
-        synthNodesRef.current?.osc.stop();
-        synthNodesRef.current?.osc.disconnect();
+        for (const { osc } of synthVoicesRef.current) {
+          osc.stop();
+          osc.disconnect();
+        }
       } catch {}
       pianoAudioRef.current?.close();
     };
@@ -568,14 +576,10 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     setSynthEnabled((prev) => {
       const next = !prev;
       synthEnabledRef.current = next;
-      if (!next && synthNodesRef.current) {
-        const { gain } = synthNodesRef.current;
-        gain.gain.setTargetAtTime(0, gain.context.currentTime, 0.015);
-        activeSynthPitchRef.current = null;
-      }
+      if (!next) silenceSynth();
       return next;
     });
-  }, []);
+  }, [silenceSynth]);
 
   // Liga/desliga o microfone pro sing-along. Reusa o MESMO AudioContext do
   // piano roll (pianoAudioRef) em vez de criar um segundo - o navegador tem
@@ -895,7 +899,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
           ? "#4a4a58"
           : n.note_type === "*" || n.note_type === "G"
           ? "#c9a227"
-          : isLowConfidenceAnchor(n) || isPitchOutlier(s.notes, i)
+          : isLowConfidenceAnchor(n) || isPitchOutlier(s.notes, i, !!s.duet)
           ? LOW_CONFIDENCE_COLOR
           : SOURCE_COLORS[n.source ?? ""] ?? DEFAULT_NOTE_COLOR;
       ctx.beginPath();
@@ -1044,7 +1048,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
 
         s.notes.forEach((n, i) => {
           const nx = mxOf(beatToSec(s, n.start_beat));
-          if (n.source === "interpolated" || isLowConfidenceAnchor(n) || isPitchOutlier(s.notes, i)) {
+          if (n.source === "interpolated" || isLowConfidenceAnchor(n) || isPitchOutlier(s.notes, i, !!s.duet)) {
             // notas estimadas ou suspeitas saltam aos olhos até no minimapa
             mctx.fillStyle = n.source === "interpolated" ? SOURCE_COLORS.interpolated : LOW_CONFIDENCE_COLOR;
             mctx.fillRect(nx, 2, 2, mh - 4);
@@ -1292,13 +1296,9 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       cancelClicks();
       // Melodia MIDI: o loop só silencia enquanto toca; pausar em cima de
       // uma nota deixava o oscilador soando (issue #44).
-      if (synthNodesRef.current) {
-        const { gain } = synthNodesRef.current;
-        gain.gain.setTargetAtTime(0, gain.context.currentTime, 0.015);
-        activeSynthPitchRef.current = null;
-      }
+      silenceSynth();
     }
-  }, [playing, cancelClicks]);
+  }, [playing, cancelClicks, silenceSynth]);
 
   // loop de animação: acompanha o playhead durante o playback
   useEffect(() => {
@@ -1363,16 +1363,14 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         // Melodia MIDI (Synth): se ativado e tocando, toca a nota da melodia em tempo real
         if (synthEnabledRef.current && !audio.paused && s && s.notes.length > 0) {
           const t = audio.currentTime;
-          let curNote: USNote | null = null;
+          const current: (USNote | null)[] = [null, null];
           for (let i = 0; i < s.notes.length; i++) {
             const n = s.notes[i];
             const t0 = beatToSec(s, n.start_beat);
             if (t0 > t) break;
             const t1 = beatToSec(s, n.start_beat + n.duration_beats);
-            if (t >= t0 && t < t1) {
-              curNote = n;
-              break;
-            }
+            const voice = s.duet && effectiveSinger(s.notes, i) === 2 ? 1 : 0;
+            if (t >= t0 && t < t1 && !current[voice]) current[voice] = n;
           }
 
           if (!pianoAudioRef.current) {
@@ -1388,7 +1386,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
           const ctx = pianoAudioRef.current;
           if (ctx) {
             if (ctx.state === "suspended") void ctx.resume();
-            if (!synthNodesRef.current) {
+            while (synthVoicesRef.current.length < current.length) {
               const osc = ctx.createOscillator();
               const gain = ctx.createGain();
               osc.type = "triangle";
@@ -1396,26 +1394,25 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
               osc.connect(gain);
               gain.connect(ctx.destination);
               osc.start();
-              synthNodesRef.current = { osc, gain };
+              synthVoicesRef.current.push({ osc, gain, pitch: null });
             }
-            const { osc, gain } = synthNodesRef.current;
-            if (curNote && curNote.note_type !== "F") {
-              const midi = curNote.pitch + 60;
-              const freq = 440 * Math.pow(2, (midi - 69) / 12);
-              if (activeSynthPitchRef.current !== curNote.pitch) {
-                activeSynthPitchRef.current = curNote.pitch;
-                osc.frequency.setValueAtTime(freq, ctx.currentTime);
+            synthVoicesRef.current.forEach((v, vi) => {
+              const note = current[vi];
+              if (note && note.note_type !== "F") {
+                if (v.pitch !== note.pitch) {
+                  v.pitch = note.pitch;
+                  const freq = 440 * Math.pow(2, (note.pitch + 60 - 69) / 12);
+                  v.osc.frequency.setValueAtTime(freq, ctx.currentTime);
+                }
+                v.gain.gain.setTargetAtTime(0.25, ctx.currentTime, 0.015);
+              } else {
+                v.pitch = null;
+                v.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.015);
               }
-              gain.gain.setTargetAtTime(0.25, ctx.currentTime, 0.015);
-            } else {
-              activeSynthPitchRef.current = null;
-              gain.gain.setTargetAtTime(0, ctx.currentTime, 0.015);
-            }
+            });
           }
-        } else if (synthNodesRef.current) {
-          const { gain } = synthNodesRef.current;
-          gain.gain.setTargetAtTime(0, gain.context.currentTime, 0.015);
-          activeSynthPitchRef.current = null;
+        } else {
+          silenceSynth();
         }
         // Teclado MIDI, gravando: a nota sob o playhead fica com o pitch da
         // tecla que mais tempo ocupou ela (PitchRecorder). Só o pitch muda.
@@ -2806,7 +2803,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   // de "pular pra flagrada" não fazem sentido e ficam ocultos.
   const hasSourceInfo = song.notes.some((n) => n.source != null);
   const needsReview = (n: USNote, i: number, notes: USNote[]) =>
-    n.source === "interpolated" || isLowConfidenceAnchor(n) || isPitchOutlier(notes, i);
+    n.source === "interpolated" || isLowConfidenceAnchor(n) || isPitchOutlier(notes, i, !!song.duet);
   const flaggedCount = song.notes.filter(needsReview).length;
   const activeMusicalKey = extractKeyFromTags(song.tags) ?? detectKeyFromNotes(song.notes);
 

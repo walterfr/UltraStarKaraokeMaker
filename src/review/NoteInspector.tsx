@@ -190,11 +190,8 @@ export function GroupInspector({
   const { t } = useI18n();
   return (
     <div className="note-inspector">
-      <div className="field-group inspector-side">
-        <span className="note-time">
-          {t("revGroupSelected", { n: count })}
-        </span>
-
+      <span className="note-time">{t("revGroupSelected", { n: count })}</span>
+      <div className="field-group">
         <label>{t("revType")}</label>
         <select
           value=""
@@ -212,31 +209,26 @@ export function GroupInspector({
           <option value="R">{t("revTypeRap")}</option>
           <option value="G">{t("revTypeGoldenRap")}</option>
         </select>
-
-        {duet && (
-          <>
-            <label>{t("revSinger")}</label>
-            <select
-              value=""
-              onChange={(e) => {
-                if (!e.target.value) return;
-                onSetSinger(Number(e.target.value));
-                e.target.value = "";
-              }}
-            >
-              <option value="">—</option>
-              <SingerOptions />
-            </select>
-          </>
-        )}
-
-        <button
-          className="danger"
-          onClick={onDelete}
-        >
-          {t("revDeleteGroup")}
-        </button>
       </div>
+      {duet && (
+        <div className="field-group">
+          <label>{t("revSinger")}</label>
+          <select
+            value=""
+            onChange={(e) => {
+              if (!e.target.value) return;
+              onSetSinger(Number(e.target.value));
+              e.target.value = "";
+            }}
+          >
+            <option value="">—</option>
+            <SingerOptions />
+          </select>
+        </div>
+      )}
+      <button className="danger" onClick={onDelete}>
+        {t("revDeleteGroup")}
+      </button>
     </div>
   );
 }

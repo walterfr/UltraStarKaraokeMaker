@@ -1,4 +1,5 @@
 import type { USNote } from "./songTypes";
+import { effectiveSinger } from "./duet.ts";
 
 // Cor de preenchimento por proveniência do timing - o olho do revisor deve
 // ir direto para o laranja ("interpolated" = timestamp estimado, não medido
@@ -61,12 +62,24 @@ export function isSuspectNote(n: USNote): boolean {
 const PITCH_JUMP_THRESHOLD = 5; // semitons - o caso real medido é 7 (quinta)
 const PITCH_NEIGHBOR_AGREE_THRESHOLD = 3; // vizinhas têm que concordar entre si
 
-export function isPitchOutlier(notes: USNote[], i: number): boolean {
-  if (i <= 0 || i >= notes.length - 1) return false;
+// Em dueto as vizinhas são as do MESMO cantor: numa harmonia P1/P2 as notas se
+// intercalam no array e a distância entre as vozes parecia salto (issue #55).
+function neighbor(notes: USNote[], i: number, step: 1 | -1, duet: boolean): USNote | undefined {
+  if (!duet) return notes[i + step];
+  const own = effectiveSinger(notes, i);
+  for (let j = i + step; j >= 0 && j < notes.length; j += step) {
+    const s = effectiveSinger(notes, j);
+    if (s === own || s === 3 || own === 3) return notes[j];
+  }
+  return undefined;
+}
+
+export function isPitchOutlier(notes: USNote[], i: number, duet: boolean): boolean {
   const n = notes[i];
   if (n.note_type === "F") return false; // freestyle não tem pitch significativo
-  const prev = notes[i - 1];
-  const next = notes[i + 1];
+  const prev = neighbor(notes, i, -1, duet);
+  const next = neighbor(notes, i, 1, duet);
+  if (!prev || !next) return false;
   if (prev.note_type === "F" || next.note_type === "F") return false;
   const devPrev = Math.abs(n.pitch - prev.pitch);
   const devNext = Math.abs(n.pitch - next.pitch);
