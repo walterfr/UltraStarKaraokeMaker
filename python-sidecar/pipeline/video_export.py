@@ -663,8 +663,10 @@ def rerender_from_folder(song_dir: Path) -> Path:
         return (song_dir / name) if name else None
 
     file_base = sanitize_filename(f"{song.artist} - {song.title}")
-    if song.duet:
-        file_base = f"{file_base} [DUET]"
+    # Pacote de dueto gerado até a v2.14.2 (mesma regra do chart_txt_path, Rust).
+    old_base = f"{file_base} [DUET]"
+    if (song_dir / f"{old_base}.txt").exists() and not (song_dir / f"{file_base}.txt").exists():
+        file_base = old_base
 
     return export_karaoke_video(
         song, song_dir, file_base,

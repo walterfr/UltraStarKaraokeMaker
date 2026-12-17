@@ -4,6 +4,17 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Não lançado]
+
+Correções de dueto na tela de revisão (#54, #55, #56).
+
+### Corrigido
+
+- **Propriedades de várias notas (#54):** com duas ou mais notas selecionadas, "Tipo" e "Cantor" saíam da barra de propriedades e cobriam a legenda (regressão da 2.14.2). Agora ficam em linha, dentro dela.
+- **Harmonia em vermelho (#55):** em dueto, o aviso de salto de pitch compara cada nota só com as vizinhas do mesmo cantor; duas vozes em harmonia não são mais marcadas como erro.
+- **Melodia MIDI em dueto (#55):** notas de P1 e P2 ao mesmo tempo agora soam juntas (antes, só uma).
+- **Dois `.txt` no pacote de dueto (#56):** a geração criava `Artista - Título [DUET].txt` e também `Artista - Título.txt`, e só o segundo recebia as edições da revisão. Duetos novos saem sem o sufixo `[DUET]` (no `.txt`, no áudio e nas imagens), e em pacotes antigos que só têm o `[DUET].txt` "Salvar" reescreve esse arquivo. Pacote que já tem os dois: o atual é o sem `[DUET]`; o outro pode ser apagado.
+
 ## [2.14.2] - 2026-12-16
 
 Correções na tela de revisão: sobreposição por cantor no dueto e piano roll que não muda mais de tamanho (#51, #52).

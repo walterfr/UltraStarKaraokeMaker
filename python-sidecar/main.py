@@ -1347,10 +1347,9 @@ def run_pipeline(
     # ("AC/DC", "Song 2: Live") - ver pipeline/filenames.py. O título/artista
     # ORIGINAIS seguem intactos para os headers e as buscas de metadado.
     file_base = sanitize_filename(f"{artist} - {title}")
-    # Sufixo " [DUET]" no padrão da comunidade (USDB) - o "[DUET]" é adicionado
-    # DEPOIS do sanitize (que removeria os colchetes), igual a "[CO]"/"[BG]".
-    if duet:
-        file_base = f"{file_base} [DUET]"
+    # Dueto NÃO leva o sufixo " [DUET]" do USDB (issue #56): dueto pode ser
+    # ligado e desligado na revisão, e o nome tem de ser um só para o Salvar
+    # reescrever o mesmo .txt em vez de deixar dois na pasta.
 
     # Nomes no padrão UltraStar profissional: "[CO]" (capa) e "[BG]" (fundo).
     cover_path = out_path / f"{file_base} [CO].jpg"
@@ -1639,7 +1638,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--clean-work", action="store_true", help="Remover a pasta _work (intermediários) ao final")
     parser.add_argument("--with-stems", action="store_true", help="Incluir faixas separadas voz/instrumental no pacote (#VOCALS/#INSTRUMENTAL) - quase triplica o tamanho")
-    parser.add_argument("--duet", action="store_true", help="Modo dueto: lê as tags P1:/P2:/P1&P2: da letra e escreve o formato de dueto (#P1/#P2, blocos P1/P2, [DUET])")
+    parser.add_argument("--duet", action="store_true", help="Modo dueto: lê as tags P1:/P2:/P1&P2: da letra e escreve o formato de dueto (#P1/#P2, blocos P1/P2)")
     parser.add_argument("--backtrack", action="store_true", help="Backtrack: o áudio do pacote é o INSTRUMENTAL (sem voz-guia), karaokê puro")
     parser.add_argument("--transpose", type=int, default=0, help="Transpõe o pacote N semitons (áudio via rubberband + pitches das notas). 0 = tom original")
     parser.add_argument("--yarg-export", action="store_true", help="Exporta também uma subpasta no layout do YARG (notes.txt + song.ini + stems song.ogg/vocals.ogg)")

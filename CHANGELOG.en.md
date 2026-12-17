@@ -4,6 +4,17 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Unreleased]
+
+Duet fixes in the review screen (#54, #55, #56).
+
+### Fixed
+
+- **Properties of several notes (#54):** with two or more notes selected, "Type" and "Singer" spilled out of the property bar and covered the legend (a 2.14.2 regression). They now sit in a row, inside it.
+- **Harmonies marked red (#55):** in duets, the pitch-jump warning compares each note only with its neighbors from the same singer; two voices in harmony are no longer flagged.
+- **MIDI melody in duets (#55):** P1 and P2 notes at the same time now sound together (before, only one did).
+- **Two `.txt` files in duet packages (#56):** generation created both `Artist - Title [DUET].txt` and `Artist - Title.txt`, and only the second one received the edits made in the review screen. New duets no longer get the `[DUET]` suffix (in the `.txt`, audio and images), and in older packages that only have the `[DUET].txt`, "Save" rewrites that file. If a package already has both, the current one is the file without `[DUET]`; the other can be deleted.
+
 ## [2.14.2] - 2026-12-16
 
 Review screen fixes: per-singer overlap checks in duets and a piano roll that no longer changes size (#51, #52).
