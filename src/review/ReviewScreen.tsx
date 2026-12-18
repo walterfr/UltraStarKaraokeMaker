@@ -151,6 +151,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   const [approvedError, setApprovedError] = useState<string | null>(null);
   const [audioChoice, setAudioChoice] = useState<"mix" | "vocals">("mix");
   const [selected, setSelected] = useState<number | null>(null);
+  const [visibleSinger, setVisibleSinger] = useState<0 | 1 | 2>(0);
   // Seleção múltipla (issue #11): size<=1 = comportamento de sempre (inspector
   // de uma nota); size>=2 = grupo real - inspector vira resumo, arrastar
   // qualquer nota do grupo move todas juntas.
@@ -191,6 +192,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   // Estado imperativo do editor (ver nota no topo do arquivo).
   const songRef = useRef<USSong | null>(null);
   const selectedRef = useRef<number | null>(null);
+  const visibleSingerRef = useRef<0 | 1 | 2>(0);
   const multiSelectedRef = useRef<Set<number>>(new Set());
   const viewRef = useRef({ start: 0, pxPerSec: 80 });
   const peaksRef = useRef<{ peaks: Float32Array; duration: number } | null>(null);
@@ -893,6 +895,8 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       const y = yOfPitch(n.pitch);
       const nh = Math.max(8, semitoneH - 2);
       const isSel = i === sel || group.has(i);
+      const faded = !!s.duet && visibleSingerRef.current !== 0 && effectiveSinger(s.notes, i) !== visibleSingerRef.current;
+      ctx.globalAlpha = faded ? 0.28 : 1;
 
       ctx.fillStyle =
         n.note_type === "F"
@@ -933,6 +937,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       // texto da sílaba: acima da nota, para não depender da largura dela
       ctx.fillStyle = isSel ? "#ffd9b0" : "#c9c9d6";
       ctx.fillText(n.text.trim(), x + 1, y - 8);
+      ctx.globalAlpha = 1;
     }
 
     // --- retângulo de seleção (Shift+arraste no fundo, issue #11) ---
@@ -1074,7 +1079,11 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   }, []);
 
   // versos derivados (painel lateral de navegação)
-  const verses = useMemo(() => (song ? deriveVerses(song, t("revNoText")) : []), [song, t]);
+  const verses = useMemo(
+    () => (song ? deriveVerses(song, t("revNoText"), song.duet ? visibleSinger : undefined) : []),
+    [song, t, visibleSinger]
+  );
+  const timingVerses = useMemo(() => (song ? deriveVerses({ ...song, duet: false }, t("revNoText")) : []), [song, t]);
 
   // Linhas com ao menos uma nota incerta: o contador e o atalho L da toolbar
   // levam o revisor direto a elas.
@@ -1101,10 +1110,10 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   // ainda tem o _synced_lyrics.lrc.
   const timingRows = useMemo(() => {
     if (!song || !syncedLyrics) return [];
-    return buildTimingRows(syncedLyrics, verses, song.notes, (beat) =>
+    return buildTimingRows(syncedLyrics, timingVerses, song.notes, (beat) =>
       beatToSec(song, beat)
     );
-  }, [song, syncedLyrics, verses]);
+  }, [song, syncedLyrics, timingVerses]);
   const timingSuspectCount = useMemo(
     () => timingRows.filter((r) => r.suspect && !settledLines.has(r.lrcIndex)).length,
     [timingRows, settledLines]
@@ -1228,6 +1237,19 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     [draw]
   );
 
+  const chooseVisibleSinger = useCallback((singer: 0 | 1 | 2) => {
+    visibleSingerRef.current = singer;
+    setVisibleSinger(singer);
+    setSelected(null);
+    selectedRef.current = null;
+    setMultiSelected(new Set());
+    multiSelectedRef.current = new Set();
+    setActiveVerse(0);
+    activeVerseRef.current = 0;
+    dragRef.current = { kind: "none" };
+    draw();
+  }, [draw]);
+
   const onMinimapSeek = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>, requireButton: boolean) => {
       if (requireButton && e.buttons !== 1) return;
@@ -1314,9 +1336,12 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         const vs = versesRef.current;
         if (vs.length > 0) {
           let idx = 0;
+          let latestTime = -Infinity;
           for (let i = 0; i < vs.length; i++) {
-            if (vs[i].time <= audio.currentTime + 0.05) idx = i;
-            else break;
+            if (vs[i].time <= audio.currentTime + 0.05 && vs[i].time >= latestTime) {
+              idx = i;
+              latestTime = vs[i].time;
+            }
           }
           if (idx !== activeVerseRef.current) {
             activeVerseRef.current = idx;
@@ -1794,6 +1819,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     // percorre de trás pra frente: nota desenhada por cima ganha o clique
     for (let i = s.notes.length - 1; i >= 0; i--) {
       const n = s.notes[i];
+      if (s.duet && visibleSingerRef.current !== 0 && effectiveSinger(s.notes, i) !== visibleSingerRef.current) continue;
       const t0 = beatToSec(s, n.start_beat);
       const t1 = beatToSec(s, n.start_beat + n.duration_beats);
       const x = (t0 - start) * pxPerSec;
@@ -1823,6 +1849,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     const out: number[] = [];
     for (let i = 0; i < s.notes.length; i++) {
       const n = s.notes[i];
+      if (s.duet && visibleSingerRef.current !== 0 && effectiveSinger(s.notes, i) !== visibleSingerRef.current) continue;
       const t0 = beatToSec(s, n.start_beat);
       const t1 = beatToSec(s, n.start_beat + n.duration_beats);
       const x = (t0 - start) * pxPerSec;
@@ -2360,6 +2387,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         note_type: ":",
         source: null,
         score: null,
+        singer: d.duet ? (visibleSingerRef.current || (selectedIdx !== null ? effectiveSinger(d.notes, selectedIdx) : 1)) : 0,
       };
 
       // Keep notes chronologically ordered.
@@ -2392,15 +2420,18 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   // --------------------------------------------- edição estilo DAW (noteEdit.ts)
   function selectionIdxs(): number[] {
     const group = multiSelectedRef.current;
-    if (group.size > 1) return Array.from(group).sort((a, b) => a - b);
-    return selectedRef.current === null ? [] : [selectedRef.current];
+    const idxs = group.size > 1 ? Array.from(group) : selectedRef.current === null ? [] : [selectedRef.current];
+    const s = songRef.current;
+    return idxs.filter((i) => !s?.duet || visibleSingerRef.current === 0 || effectiveSinger(s.notes, i) === visibleSingerRef.current).sort((a, b) => a - b);
   }
 
   function selectNotes(idxs: number[]) {
-    const first = idxs.length > 0 ? idxs[0] : null;
+    const s = songRef.current;
+    const allowed = idxs.filter((i) => !s?.duet || visibleSingerRef.current === 0 || effectiveSinger(s.notes, i) === visibleSingerRef.current);
+    const first = allowed.length > 0 ? allowed[0] : null;
     setSelected(first);
     selectedRef.current = first;
-    const group = new Set(idxs.length > 1 ? idxs : []);
+    const group = new Set(allowed.length > 1 ? allowed : []);
     setMultiSelected(group);
     multiSelectedRef.current = group;
     draw();
@@ -2804,7 +2835,8 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   const hasSourceInfo = song.notes.some((n) => n.source != null);
   const needsReview = (n: USNote, i: number, notes: USNote[]) =>
     n.source === "interpolated" || isLowConfidenceAnchor(n) || isPitchOutlier(notes, i, !!song.duet);
-  const flaggedCount = song.notes.filter(needsReview).length;
+  const canEditSinger = (i: number) => !song.duet || visibleSinger === 0 || effectiveSinger(song.notes, i) === visibleSinger;
+  const flaggedCount = song.notes.filter((n, i, notes) => canEditSinger(i) && needsReview(n, i, notes)).length;
   const activeMusicalKey = extractKeyFromTags(song.tags) ?? detectKeyFromNotes(song.notes);
 
   function jumpToNextFlagged() {
@@ -2813,7 +2845,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     const from = selectedRef.current !== null ? selectedRef.current : -1;
     const order = [...Array(s.notes.length).keys()];
     // procura a partir da seleção atual, dando a volta no fim
-    const next = [...order.slice(from + 1), ...order.slice(0, from + 1)].find((i) => needsReview(s.notes[i], i, s.notes));
+    const next = [...order.slice(from + 1), ...order.slice(0, from + 1)].find((i) => canEditSinger(i) && needsReview(s.notes[i], i, s.notes));
     if (next === undefined) return;
     setSelected(next);
     selectedRef.current = next;
@@ -2903,6 +2935,13 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
           />
           {t("revDuet")}
         </label>
+        {song.duet && (
+          <div className="singer-filter" role="group" aria-label={t("revSingerFilter")}>
+            <button className={visibleSinger === 1 ? "active" : ""} aria-pressed={visibleSinger === 1} onClick={() => chooseVisibleSinger(1)}>P1</button>
+            <button className={visibleSinger === 2 ? "active" : ""} aria-pressed={visibleSinger === 2} onClick={() => chooseVisibleSinger(2)}>P2</button>
+            <button className={visibleSinger === 0 ? "active" : ""} aria-pressed={visibleSinger === 0} onClick={() => chooseVisibleSinger(0)}>{t("revSingerAll")}</button>
+          </div>
+        )}
         {micSupported && (
           <button
             className={micEnabled ? "mic-on" : undefined}

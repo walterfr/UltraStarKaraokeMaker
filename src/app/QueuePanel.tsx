@@ -89,8 +89,7 @@ export default function QueuePanel({
                   <button
                     className="link-button"
                     onClick={() => onReview(it.result!.outDir)}
-                    disabled={it.cleaned}
-                    title={it.cleaned ? t("reviewUnavailableCleaned") : undefined}
+                    title={it.cleaned ? t("reviewCleanedHint") : undefined}
                   >
                     {t("queueReview")}
                   </button>

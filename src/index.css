@@ -276,6 +276,22 @@ button.secondary {
 .review-toolbar button:hover {
   border-color: #4f8ef7;
 }
+.singer-filter {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #33333f;
+  border-radius: 7px;
+}
+.review-toolbar .singer-filter button {
+  border-color: transparent;
+  padding: 0.25rem 0.55rem;
+}
+.review-toolbar .singer-filter button.active {
+  background: #22304d;
+  border-color: #4f8ef7;
+  color: #fff;
+}
 /* sing-along ligado: mesma cor do rastro desenhado no canvas */
 .review-toolbar button.mic-on {
   border-color: #ff3fa4;
@@ -1027,6 +1043,7 @@ button:focus-visible {
 }
 .verse-item {
   display: flex;
+  width: 100%;
   gap: 0.45rem;
   align-items: baseline;
   background: none;
@@ -1038,6 +1055,12 @@ button:focus-visible {
   padding: 0.28rem 0.45rem;
   cursor: pointer;
   line-height: 1.25;
+}
+.verse-singer {
+  padding: 0.35rem 0.45rem 0.1rem;
+  color: #8f9db8;
+  font-size: 0.7rem;
+  font-weight: 700;
 }
 .verse-item:hover {
   background: #1e1e28;

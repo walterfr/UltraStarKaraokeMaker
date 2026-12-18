@@ -80,27 +80,45 @@ export interface Verse {
   firstNote: number;
   text: string;
   time: number; // segundos do início do verso
+  singer?: 1 | 2;
+  lineIndex: number;
 }
 
-export function deriveVerses(song: USSong, noTextFallback: string): Verse[] {
+export function deriveVerses(song: USSong, noTextFallback: string, singerFilter?: 0 | 1 | 2): Verse[] {
   const breaks = new Set(song.phrase_breaks_after_index);
   const verses: Verse[] = [];
-  let start = 0;
-  for (let i = 0; i < song.notes.length; i++) {
-    if (breaks.has(i) || i === song.notes.length - 1) {
-      const text = song.notes
-        .slice(start, i + 1)
-        .map((n) => n.text.replace(/~/g, ""))
-        .join("")
-        .replace(/\s+/g, " ")
-        .trim();
+  const singers: (1 | 2 | undefined)[] = song.duet
+    ? singerFilter === 1 || singerFilter === 2 ? [singerFilter] : [1, 2]
+    : [undefined];
+  const effectiveSingers: number[] = [];
+  let inheritedSinger = 1;
+  for (const note of song.notes) {
+    if (note.singer === 1 || note.singer === 2 || note.singer === 3) inheritedSinger = note.singer;
+    effectiveSingers.push(inheritedSinger);
+  }
+
+  for (const singer of singers) {
+    let indices: number[] = [];
+    const addVerse = () => {
+      if (indices.length === 0) return;
+      const firstNote = indices[0];
+      const text = indices.map((i) => song.notes[i].text.replace(/~/g, "")).join("").replace(/\s+/g, " ").trim();
       verses.push({
-        firstNote: start,
+        firstNote,
         text: text || noTextFallback,
-        time: beatToSec(song, song.notes[start].start_beat),
+        time: beatToSec(song, song.notes[firstNote].start_beat),
+        singer,
+        lineIndex: song.phrase_breaks_after_index.filter((i) => i < firstNote).length,
       });
-      start = i + 1;
+      indices = [];
+    };
+    for (let i = 0; i < song.notes.length; i++) {
+      const belongs = singer === undefined || effectiveSingers[i] === singer || (singerFilter === 0 && effectiveSingers[i] === 3);
+      if (!belongs) continue;
+      indices.push(i);
+      if (breaks.has(i)) addVerse();
     }
+    addVerse();
   }
   return verses;
 }

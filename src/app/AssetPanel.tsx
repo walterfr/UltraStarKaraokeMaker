@@ -3,7 +3,7 @@ import { useI18n } from "../i18n";
 import type { PackageAnalysis } from "./types";
 
 // Painel de análise do pacote escolhido: sugere baixar capa/fundo/vídeo que
-// faltam, e (só para pacotes nossos, com song_data.json) abre o editor de notas.
+// faltam e abre o editor de notas, inclusive para charts importados do .txt.
 export default function AssetPanel({
   analysis,
   assetMsg,
@@ -43,11 +43,9 @@ export default function AssetPanel({
             {fetchingAssets ? t("assetDownloading") : t("assetDownloadMissing", { list: missing.join(", ") })}
           </button>
         )}
-        {analysis.source === "ours" && (
-          <button className="secondary" onClick={onEditNotes}>
-            {t("assetEditNotes")}
-          </button>
-        )}
+        <button className="secondary" onClick={onEditNotes}>
+          {t("assetEditNotes")}
+        </button>
         <button className="secondary" onClick={() => invoke("open_folder", { path: analysis.dir, lang })}>
           {t("resultOpenFolder")}
         </button>

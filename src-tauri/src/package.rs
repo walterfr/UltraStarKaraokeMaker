@@ -123,33 +123,19 @@ pub fn analyze_package(dir: String) -> PackageAnalysis {
     }
 
     // 2) Pacote de terceiro: o primeiro .txt de chart (ignora auxiliares "_*").
-    if let Ok(entries) = std::fs::read_dir(&d) {
-        for e in entries.flatten() {
-            let p = e.path();
-            let is_txt = p
-                .extension()
-                .map(|x| x.eq_ignore_ascii_case("txt"))
-                .unwrap_or(false);
-            let is_aux = p
-                .file_name()
-                .and_then(|n| n.to_str())
-                .map(|n| n.starts_with('_'))
-                .unwrap_or(false);
-            if is_txt && !is_aux {
-                let h = read_txt_headers(&p);
-                let get = |k: &str| h.get(k).cloned();
-                return PackageAnalysis {
-                    found: true,
-                    source: "txt".into(),
-                    title: get("TITLE").unwrap_or_default(),
-                    artist: get("ARTIST").unwrap_or_default(),
-                    has_cover: asset_present(&d, &get("COVER")),
-                    has_bg: asset_present(&d, &get("BACKGROUND")),
-                    has_video: asset_present(&d, &get("VIDEO")),
-                    txt_path: Some(p.to_string_lossy().to_string()),
-                };
-            }
-        }
+    if let Some(p) = first_chart_txt(&d) {
+        let h = read_txt_headers(&p);
+        let get = |k: &str| h.get(k).cloned();
+        return PackageAnalysis {
+            found: true,
+            source: "txt".into(),
+            title: get("TITLE").unwrap_or_default(),
+            artist: get("ARTIST").unwrap_or_default(),
+            has_cover: asset_present(&d, &get("COVER")),
+            has_bg: asset_present(&d, &get("BACKGROUND")),
+            has_video: asset_present(&d, &get("VIDEO")),
+            txt_path: Some(p.to_string_lossy().to_string()),
+        };
     }
 
     none()
@@ -239,45 +225,53 @@ fn read_source_url(dir: &Path) -> Option<String> {
     None
 }
 
+fn first_chart_txt(dir: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|p| {
+            p.is_file()
+                && p.extension()
+                    .and_then(|s| s.to_str())
+                    .map(|s| s.eq_ignore_ascii_case("txt"))
+                    .unwrap_or(false)
+                && !p
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .starts_with('_')
+        })
+}
+
 #[tauri::command]
 pub fn load_song(out_dir: String, lang: String) -> Result<ReviewData, String> {
     let dir = PathBuf::from(&out_dir);
     let json_path = dir.join("song_data.json");
-    let song = if json_path.exists() {
-        Song::from_json_file(&json_path).map_err(|e| {
-            tr(&lang, "read_file")
-                .replace("{path}", &json_path.display().to_string())
-                .replace("{err}", &e.to_string())
-        })?
-    } else {
-        // Tenta encontrar qualquer arquivo .txt UltraStar no diretório para importar
-        let mut found_txt = None;
-        if let Ok(entries) = std::fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if p.is_file()
-                    && p.extension()
-                        .and_then(|s| s.to_str())
-                        .map(|s| s.eq_ignore_ascii_case("txt"))
-                        .unwrap_or(false)
-                {
-                    let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
-                    if !fname.starts_with('_') {
-                        found_txt = Some(p);
-                        break;
-                    }
-                }
-            }
+    let (json_song, json_error) = if json_path.exists() {
+        match Song::from_json_file(&json_path) {
+            Ok(song) => (Some(song), None),
+            Err(err) => (None, Some(err)),
         }
-        if let Some(txt_file) = found_txt {
-            let parsed = Song::from_txt_file(&txt_file).map_err(|e| e)?;
+    } else {
+        (None, None)
+    };
+    let song = if let Some(song) = json_song {
+        song
+    } else if let Some(txt_file) = first_chart_txt(&dir) {
+        let parsed = Song::from_txt_file(&txt_file).map_err(|e| e)?;
+        if !json_path.exists() {
             if let Ok(json_str) = serde_json::to_string_pretty(&parsed) {
                 let _ = std::fs::write(&json_path, json_str);
             }
-            parsed
-        } else {
-            return Err(tr(&lang, "no_song_json").replace("{path}", &dir.display().to_string()));
         }
+        parsed
+    } else if let Some(err) = json_error {
+        return Err(tr(&lang, "read_file")
+            .replace("{path}", &json_path.display().to_string())
+            .replace("{err}", &err.to_string()));
+    } else {
+        return Err(tr(&lang, "no_song_json").replace("{path}", &dir.display().to_string()));
     };
 
     let audio = dir.join(&song.mp3_filename);
@@ -654,5 +648,51 @@ mod analyze_tests {
         assert_eq!(list[0].title, "Bohemian Rhapsody");
         assert_eq!(list[0].artist, "Queen");
         let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod txt_review_tests {
+    use super::{load_song, save_song};
+
+    #[test]
+    fn importa_edita_e_salva_chart_txt_sem_dados_auxiliares() {
+        let dir = std::env::temp_dir().join(format!("usk_txt_review_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("audio.ogg"), b"audio").unwrap();
+        std::fs::write(
+            dir.join("Demo - Song.txt"),
+            "#TITLE:Song\n#ARTIST:Demo\n#MP3:audio.ogg\n#BPM:300\n#GAP:0\n: 0 4 5 La\nE\n",
+        )
+        .unwrap();
+
+        let loaded = load_song(dir.to_string_lossy().to_string(), "pt".into()).unwrap();
+        assert_eq!(loaded.song.notes.len(), 1);
+        let audio_path = dir.join("audio.ogg").to_string_lossy().to_string();
+        assert_eq!(loaded.audio_path.as_deref(), Some(audio_path.as_str()));
+        assert!(dir.join("song_data.json").exists());
+
+        let mut edited = loaded.song;
+        edited.notes[0].text = "Oi".into();
+        save_song(dir.to_string_lossy().to_string(), edited, "pt".into()).unwrap();
+        let reloaded = load_song(dir.to_string_lossy().to_string(), "pt".into()).unwrap();
+        assert_eq!(reloaded.song.notes[0].text, "Oi");
+
+        std::fs::write(dir.join("song_data.json"), "broken json").unwrap();
+        let imported = load_song(dir.to_string_lossy().to_string(), "pt".into()).unwrap();
+        assert_eq!(imported.song.notes.len(), 1);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("song_data.json")).unwrap(),
+            "broken json"
+        );
+        save_song(
+            dir.to_string_lossy().to_string(),
+            imported.song,
+            "pt".into(),
+        )
+        .unwrap();
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -65,8 +65,7 @@ export interface QueueItem {
   status: QueueStatus;
   result?: PipelineResult;
   error?: string;
-  // true quando os auxiliares (inclusive song_data.json) foram apagados ao
-  // fim da fila — nesse caso a revisão manual não é mais possível.
+  // true quando auxiliares (inclusive song_data.json) foram apagados ao fim da fila.
   cleaned?: boolean;
 }
 

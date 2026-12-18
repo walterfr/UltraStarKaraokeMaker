@@ -101,8 +101,8 @@ function App() {
   const [bgVideoUrl, setBgVideoUrl] = useState("");
   const [cleanWork, setCleanWork] = useState(saved.cleanWork ?? true);
   // Apagar TODOS os auxiliares (lrc/log/json + letra de entrada) da pasta de
-  // cada música ao fim da fila. Opt-in e destrutivo: remove o song_data.json,
-  // então o pacote fica SEM a tela de revisão. Padrão desligado.
+  // cada música ao fim da fila. Remove song_data.json; ao revisar depois,
+  // o chart .txt recria os dados auxiliares. Padrão desligado.
   const [cleanExtras, setCleanExtras] = useState(saved.cleanExtras ?? false);
   const [withStems, setWithStems] = useState(saved.withStems ?? false);
   const [duet, setDuet] = useState(saved.duet ?? false);
@@ -163,8 +163,8 @@ function App() {
   const [logs, setLogs] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PipelineResult | null>(null);
-  // O pacote mostrado em `result` teve os auxiliares apagados? Então some com
-  // o botão de revisão (o song_data.json que a revisão lê não existe mais).
+  // O pacote mostrado em `result` teve auxiliares apagados? A revisão importa
+  // o chart .txt e recria song_data.json quando ele é aberto.
   const [resultCleaned, setResultCleaned] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -948,8 +948,8 @@ function App() {
     }
     // Limpeza opcional dos auxiliares: só ao FIM da fila e só nas músicas que
     // concluíram. Best-effort — uma falha aqui não afeta os pacotes gerados.
-    // Marca cada item (e o resultado em foco) como "cleaned" para a UI esconder
-    // o botão de revisão, que ficaria quebrado sem o song_data.json.
+    // Marca cada item (e o resultado em foco) como "cleaned" para explicar que
+    // a revisão vai reimportar o chart .txt.
     if (cleanExtras && doneItems.length > 0) {
       for (const { id, dir } of doneItems) {
         try {
@@ -1248,7 +1248,7 @@ function App() {
   }
 
   // Painel de análise do pacote escolhido: sugere baixar capa/fundo/vídeo que
-  // faltam, e (só para pacotes nossos, com song_data.json) abre o editor de notas.
+  // faltam e abre o editor de notas, inclusive para charts importados do .txt.
   if (analysis) {
     return (
       <AssetPanel
@@ -1819,14 +1819,14 @@ function App() {
         <div className="card next-card">
           <h3 className="card-title">{t("sectionNext")}</h3>
           <div className="next-actions">
-            {!resultCleaned && (
-              <>
-                <button className="submit-button compact" onClick={() => setReviewDir(result.outDir)}>
-                  {t("resultReview")}
-                </button>
-                <p className="field-hint">{t("resultReviewHint")}</p>
-              </>
-            )}
+            <button
+              className="submit-button compact"
+              onClick={() => setReviewDir(result.outDir)}
+              title={resultCleaned ? t("reviewCleanedHint") : undefined}
+            >
+              {t("resultReview")}
+            </button>
+            <p className="field-hint">{t("resultReviewHint")}</p>
             <div className="next-row">
               <button className="secondary" onClick={openOutputFolder}>
                 {t("resultOpenFolder")}

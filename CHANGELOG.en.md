@@ -4,6 +4,18 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [2.15.0] - 2026-12-18
+
+Import `.txt` charts without helper data and separate duet singers in review (#58, #55).
+
+### Added
+
+- **Per-singer duet editing (#55):** P1/P2/Both selector in the review toolbar; notes outside the selected singer become translucent and cannot be selected. The verse list now separates P1 and P2.
+
+### Fixed
+
+- **Review without helper data (#58):** packages with a `.txt` chart and audio remain reviewable after helper files are cleaned. USKMaker imports the chart on open, recreates `song_data.json`, and falls back to the chart if that JSON is invalid.
+
 ## [2.14.3] - 2026-12-17
 
 Duet fixes in the review screen (#54, #55, #56).
