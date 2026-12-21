@@ -1,5 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { fetch as httpFetch } from "@tauri-apps/plugin-http";
+import { version } from "../../package.json";
+
+const CLIENT_ID = `USKMaker/${version} (https://github.com/walterfr/UltraStarKaraokeMaker)`;
 
 // GET JSON no LRCLIB pelo plugin http do Tauri (sem CORS). O plugin da v2 segue
 // a API `fetch` padrão; este helper devolve o mesmo formato {ok,status,data}
@@ -25,8 +28,8 @@ export async function lrclibGet<T>(
         method: "GET",
         // o LRCLIB pede que clientes se identifiquem
         headers: {
-          "Lrclib-Client": "USKMaker/2.14.3 (https://github.com/walterfr/UltraStarKaraokeMaker)",
-          "User-Agent": "USKMaker/2.14.3 (https://github.com/walterfr/UltraStarKaraokeMaker)",
+          "Lrclib-Client": CLIENT_ID,
+          "User-Agent": CLIENT_ID,
         },
         signal: AbortSignal.timeout(12_000),
       });

@@ -358,3 +358,60 @@ E\n";
     assert_eq!(song.notes[2].text, " World");
 }
 
+#[test]
+fn importar_e_salvar_nao_perde_headers_nem_a_posicao_das_quebras() {
+    // Issue #58: 57% dos charts da biblioteca perdiam header ao salvar.
+    let song = Song::from_txt_str(
+        "\u{feff}#TITLE:T\n#ARTIST:A\n#AUDIO:so-audio.ogg\n#BPM:300\n#GAP:0\n#PREVIEWSTART:12.50\n\
+#EDITION:Demo\n#START:1.5\n#END:90000\n#ENCODING:CP1252\n: 0 4 1 la\n- 6\n: 10 2 1 la\nE\n",
+    )
+    .unwrap();
+    assert_eq!(song.title, "T"); // BOM não esconde o 1º header
+    assert_eq!(song.mp3_filename, "so-audio.ogg");
+    let json = serde_json::to_string(&song).unwrap();
+    let mut song = Song::from_json_str(&json).unwrap();
+    let txt = song.to_txt();
+    for line in ["#PREVIEWSTART:12.50", "#EDITION:Demo", "#START:1.5", "#END:90000", "- 6"] {
+        assert!(txt.lines().any(|l| l == line), "faltou {line}:\n{txt}");
+    }
+    assert!(!txt.contains("#ENCODING"));
+    // nota esticada por cima da quebra: volta a valer o início da seguinte
+    song.notes[0].duration_beats = 8;
+    assert!(song.to_txt().contains("- 10"));
+}
+
+#[test]
+fn dueto_importado_fica_em_ordem_e_volta_igual() {
+    let corpo = "P1\n: 0 2 1 a\n- 3\n: 10 2 1 junto\n- 13\n: 20 2 1 b\nP2\n: 4 2 1 c\n- 8\n: 10 2 1 junto\n- 13\n: 30 2 1 d\nE";
+    let song =
+        Song::from_txt_str(&format!("#TITLE:T\n#ARTIST:A\n#MP3:a\n#BPM:300\n{corpo}")).unwrap();
+    let ordem: Vec<_> = song.notes.iter().map(|n| (n.start_beat, n.singer)).collect();
+    assert_eq!(ordem, [(0, 1), (4, 2), (10, 3), (20, 1), (30, 2)]);
+    assert!(song.to_txt().ends_with(corpo), "{}", song.to_txt());
+}
+
+#[test]
+fn header_p1_sem_bloco_nao_vira_dueto() {
+    let song =
+        Song::from_txt_str("#TITLE:T\n#ARTIST:A\n#P1:X\n#BPM:300\n: 0 2 1 la\nE").unwrap();
+    assert!(!song.duet);
+    assert!(song.to_txt().contains(": 0 2 1 la"));
+}
+
+#[test]
+fn relative_vira_beat_absoluto() {
+    let song = Song::from_txt_str(
+        "#TITLE:T\n#ARTIST:A\n#BPM:300\n#RELATIVE:yes\n: 0 2 1 a\n- 4 10\n: 0 2 1 b\n- 3 5\n: 1 2 1 c\nE",
+    )
+    .unwrap();
+    let starts: Vec<_> = song.notes.iter().map(|n| n.start_beat).collect();
+    assert_eq!(starts, [0, 10, 16]);
+    let txt = song.to_txt();
+    assert!(!txt.contains("RELATIVE") && txt.contains("\n- 4\n") && txt.contains("\n- 13\n"));
+}
+
+#[test]
+fn le_windows_1252() {
+    assert_eq!(uskmaker_core::decode_txt(b"cora\xe7\xe3o \x96 \x80"), "coração – €");
+    assert_eq!(uskmaker_core::decode_txt("coração".as_bytes()), "coração");
+}

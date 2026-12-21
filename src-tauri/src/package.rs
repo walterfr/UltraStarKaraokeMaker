@@ -66,10 +66,10 @@ pub struct PackageAnalysis {
 /// linha de nota. Chave em maiúsculas. Não parseia notas.
 fn read_txt_headers(path: &Path) -> std::collections::HashMap<String, String> {
     let mut out = std::collections::HashMap::new();
-    let Ok(content) = std::fs::read_to_string(path) else {
+    let Ok(bytes) = std::fs::read(path) else {
         return out;
     };
-    for line in content.lines() {
+    for line in uskmaker_core::decode_txt(&bytes).trim_start_matches('\u{feff}').lines() {
         let line = line.trim();
         if !line.starts_with('#') {
             if line.is_empty() {
@@ -225,23 +225,29 @@ fn read_source_url(dir: &Path) -> Option<String> {
     None
 }
 
-fn first_chart_txt(dir: &Path) -> Option<PathBuf> {
-    std::fs::read_dir(dir)
-        .ok()?
+/// Charts `.txt` da pasta (têm #BPM; leia-me e auxiliares "_*" ficam fora), com
+/// os "[DUET]" por último: em pacote antigo com os dois, o atual é o sem sufixo
+/// (issue #56).
+fn chart_txts(dir: &Path) -> Vec<PathBuf> {
+    let name = |p: &Path| p.file_name().unwrap_or_default().to_string_lossy().to_uppercase();
+    let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
         .flatten()
         .map(|entry| entry.path())
-        .find(|p| {
+        .filter(|p| {
             p.is_file()
-                && p.extension()
-                    .and_then(|s| s.to_str())
-                    .map(|s| s.eq_ignore_ascii_case("txt"))
-                    .unwrap_or(false)
-                && !p
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("")
-                    .starts_with('_')
+                && name(p).ends_with(".TXT")
+                && !name(p).starts_with('_')
+                && read_txt_headers(p).contains_key("BPM")
         })
+        .collect();
+    found.sort_by_key(|p| (name(p).contains("[DUET]"), name(p)));
+    found
+}
+
+fn first_chart_txt(dir: &Path) -> Option<PathBuf> {
+    chart_txts(dir).into_iter().next()
 }
 
 #[tauri::command]
@@ -365,14 +371,27 @@ pub struct SaveResult {
     warnings: Vec<String>,
 }
 
-/// `.txt` do jogo que o Salvar reescreve. Até a v2.14.2 dueto saía da geração
-/// com dois: "<base> [DUET].txt" (sidecar) e "<base>.txt" (Rust), issue #56. Se
-/// na pasta só restou o [DUET], é nele que se grava, sem criar outro.
-fn chart_txt_path(dir: &std::path::Path, base: &str) -> PathBuf {
+/// `.txt` do jogo que o Salvar reescreve: o de onde a música foi importada,
+/// senão o "<base>.txt", senão o único chart da pasta (música de fora com outro
+/// nome, issue #58, ou pacote antigo que só tem o "[DUET]", issue #56). Só cria
+/// arquivo quando não há qual reescrever.
+fn chart_txt_path(dir: &Path, base: &str, source_txt: Option<&str>) -> PathBuf {
+    // file_name(): o nome vem do song_data.json e não pode sair da pasta
+    let source = source_txt.and_then(|s| Path::new(s).file_name()).map(|n| dir.join(n));
+    if let Some(p) = source.filter(|p| p.is_file()) {
+        return p;
+    }
     let plain = dir.join(format!("{base}.txt"));
     let old_duet = dir.join(format!("{base} [DUET].txt"));
-    if old_duet.exists() && !plain.exists() {
-        old_duet
+    if plain.exists() {
+        return plain;
+    }
+    if old_duet.exists() {
+        return old_duet;
+    }
+    let mut charts = chart_txts(dir);
+    if charts.len() == 1 {
+        charts.remove(0)
     } else {
         plain
     }
@@ -399,6 +418,7 @@ pub fn save_song(out_dir: String, mut song: Song, lang: String) -> Result<SaveRe
     let txt_path = chart_txt_path(
         &dir,
         &sanitize_path_component(&format!("{} - {}", song.artist, song.title)),
+        song.source_txt.as_deref(),
     );
     song.write(&txt_path).map_err(|e| {
         tr(&lang, "write_txt_path")
@@ -575,7 +595,7 @@ mod chart_txt_tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let name = || {
-            let p = chart_txt_path(&dir, "A - B");
+            let p = chart_txt_path(&dir, "A - B", None);
             p.file_name().unwrap().to_string_lossy().to_string()
         };
         assert_eq!(name(), "A - B.txt");
@@ -693,6 +713,72 @@ mod txt_review_tests {
         )
         .unwrap();
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod imported_chart_tests {
+    use super::{load_song, save_song};
+
+    fn pasta(nome: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("usk_{nome}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn chart(texto: &str) -> String {
+        format!("#TITLE:Song\n#ARTIST:Demo\n#MP3:a.ogg\n#BPM:300\n#GAP:0\n: 0 4 5 {texto}\nE\n")
+    }
+
+    /// Abre, troca o texto da 1ª nota e salva; devolve o nome do .txt gravado.
+    fn edita(dir: &std::path::Path) -> String {
+        let d = dir.to_string_lossy().to_string();
+        let mut song = load_song(d.clone(), "pt".into()).unwrap().song;
+        song.notes[0].text = "novo".into();
+        let saved = save_song(d, song, "pt".into()).unwrap();
+        let p = std::path::PathBuf::from(saved.txt_path);
+        p.file_name().unwrap().to_string_lossy().to_string()
+    }
+
+    #[test]
+    fn salvar_musica_de_fora_reescreve_o_txt_aberto_e_nao_cria_outro() {
+        // Issue #58. O leia-me não é chart, mesmo vindo antes na ordem.
+        let dir = pasta("fora");
+        std::fs::write(dir.join("LEIA-ME.txt"), "obrigado").unwrap();
+        std::fs::write(dir.join("notes.txt"), chart("velho")).unwrap();
+        assert_eq!(edita(&dir), "notes.txt");
+        assert!(std::fs::read_to_string(dir.join("notes.txt")).unwrap().contains("novo"));
+        assert!(!dir.join("Demo - Song.txt").exists());
+        assert_eq!(std::fs::read_to_string(dir.join("LEIA-ME.txt")).unwrap(), "obrigado");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dueto_antigo_com_dois_txt_abre_o_atual_e_nao_o_duet() {
+        let dir = pasta("dois");
+        std::fs::write(dir.join("Demo - Song [DUET].txt"), chart("velho")).unwrap();
+        std::fs::write(dir.join("Demo - Song.txt"), chart("atual")).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        assert_eq!(load_song(d, "pt".into()).unwrap().song.notes[0].text, "atual");
+        assert_eq!(edita(&dir), "Demo - Song.txt");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn source_txt_nao_sai_da_pasta() {
+        let dir = pasta("foge");
+        let vizinho = dir.join("vizinho.txt");
+        let dentro = dir.join("pacote");
+        std::fs::create_dir_all(&dentro).unwrap();
+        std::fs::write(&vizinho, "intacto").unwrap();
+        std::fs::write(dentro.join("x.txt"), chart("a")).unwrap();
+        let d = dentro.to_string_lossy().to_string();
+        let mut song = load_song(d.clone(), "pt".into()).unwrap().song;
+        song.source_txt = Some("../vizinho.txt".into());
+        save_song(d, song, "pt".into()).unwrap();
+        assert_eq!(std::fs::read_to_string(&vizinho).unwrap(), "intacto");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

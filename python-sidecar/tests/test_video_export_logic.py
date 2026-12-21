@@ -491,3 +491,19 @@ def test_silaba_que_fecha_linha_visual_nao_leva_espaco_pendurado():
     txt = line_to_karaoke_text(syls, 0.0)
     assert " \\N" not in txt, txt
     assert "\\N" in txt          # e a quebra continua existindo
+
+
+def test_refazer_video_aceita_json_de_chart_importado(tmp_path, monkeypatch):
+    """O Rust grava campos que o Song do Python não tem (source_txt, break_beat)."""
+    import json
+    from pipeline import video_export
+    (tmp_path / "a.ogg").write_bytes(b"x")
+    (tmp_path / "song_data.json").write_text(json.dumps({
+        "title": "T", "artist": "A", "mp3_filename": "a.ogg", "bpm": 240.0, "gap_ms": 0,
+        "notes": [{"start_beat": 0, "duration_beats": 2, "pitch": 1, "text": "la",
+                   "note_type": ":", "singer": 0, "break_beat": 4}],
+        "phrase_breaks_after_index": [], "source_txt": "x.txt", "extra_headers": ["END:1"],
+    }), encoding="utf-8")
+    monkeypatch.setattr(video_export, "export_karaoke_video", lambda song, *a, **k: song)
+    song = video_export.rerender_from_folder(tmp_path)
+    assert song.notes[0].text == "la"

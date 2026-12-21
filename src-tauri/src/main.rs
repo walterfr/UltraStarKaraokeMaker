@@ -1205,6 +1205,7 @@ mod tests {
                 source: source.map(str::to_string),
                 score,
                 singer: 0,
+                break_beat: None,
             }
         };
         let mut song: super::Song = serde_json::from_str(

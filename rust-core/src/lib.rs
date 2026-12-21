@@ -10,4 +10,4 @@ pub mod tags;
 pub mod ultrastar_writer;
 
 pub use tags::{read_audio_tags, AudioTags};
-pub use ultrastar_writer::{Note, NoteOverlap, Song};
+pub use ultrastar_writer::{decode_txt, Note, NoteOverlap, Song};

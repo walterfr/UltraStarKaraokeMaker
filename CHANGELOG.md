@@ -4,6 +4,18 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [2.15.1] - 2026-12-21
+
+Editar músicas de outra origem sem estragar o chart (#58) e quebras de frase em harmonias (#55).
+
+### Corrigido
+
+- **Salvar não perde mais dados do chart importado (#58):** `#PREVIEWSTART`, `#EDITION`, `#START`, `#END` e qualquer outro cabeçalho que o USKMaker não usa são mantidos, assim como a posição das quebras de frase. Se você salvou na 2.15.0 uma música de outra origem, confira esses cabeçalhos.
+- **Salvar grava no `.txt` que foi aberto (#58):** antes, um chart com outro nome ficava sem as edições e surgia um segundo `Artista - Título.txt`. Em dueto antigo com dois `.txt`, a Revisão abre o atual, e não o `[DUET].txt`.
+- **Charts que não abriam ou abriam incompletos (#58):** arquivos em Windows-1252, com BOM, só com `#AUDIO` ou com `#RELATIVE:yes`.
+- **Dueto importado:** as notas dos dois cantores entram em ordem de tempo, e as cantadas pelos dois voltam como "Ambos".
+- **Harmonias em uma linha só (#55):** as harmonias de um cantor agora quebram a frase junto com o outro, no `.txt` e na lista de versos. Para corrigir um dueto já feito, abra na Revisão e salve.
+
 ## [2.15.0] - 2026-12-18
 
 Importação de charts `.txt` sem dados auxiliares e separação dos cantores na revisão (#58, #55).

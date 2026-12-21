@@ -4,6 +4,18 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [2.15.1] - 2026-12-21
+
+Edit songs from other sources without damaging the chart (#58), and phrase breaks in harmonies (#55).
+
+### Fixed
+
+- **Saving no longer drops data from an imported chart (#58):** `#PREVIEWSTART`, `#EDITION`, `#START`, `#END` and any other header USKMaker does not use are kept, and so is the position of phrase breaks. If you saved a song from another source in 2.15.0, check those headers.
+- **Save writes to the `.txt` that was opened (#58):** a chart with a different name used to be left without the edits while a second `Artist - Title.txt` appeared. In old duets with two `.txt` files, Review opens the current one, not `[DUET].txt`.
+- **Charts that did not open or opened incomplete (#58):** Windows-1252 files, files with a BOM, with only `#AUDIO`, or with `#RELATIVE:yes`.
+- **Imported duets:** notes from both singers are loaded in time order, and notes sung by both come back as "Both".
+- **Harmonies on a single line (#55):** one singer's harmonies now break the phrase together with the other singer, in the `.txt` and in the verse list. To fix an existing duet, open it in Review and save.
+
 ## [2.15.0] - 2026-12-18
 
 Import `.txt` charts without helper data and separate duet singers in review (#58, #55).
