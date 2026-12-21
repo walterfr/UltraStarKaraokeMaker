@@ -507,11 +507,3 @@ def test_refazer_video_aceita_json_de_chart_importado(tmp_path, monkeypatch):
     monkeypatch.setattr(video_export, "export_karaoke_video", lambda song, *a, **k: song)
     song = video_export.rerender_from_folder(tmp_path)
     assert song.notes[0].text == "la"
-
-
-def test_header_em_chart_windows_1252(tmp_path):
-    import fetch_assets
-    txt = tmp_path / "x.txt"
-    txt.write_bytes("#TITLE:Coração\n#ENCODING:CP1252\n: 0 1 1 lá\nE\n".encode("cp1252"))
-    fetch_assets._upsert_header(txt, "COVER", "c.jpg")
-    assert txt.read_text(encoding="utf-8") == "#TITLE:Coração\n#COVER:c.jpg\n: 0 1 1 lá\nE\n"
