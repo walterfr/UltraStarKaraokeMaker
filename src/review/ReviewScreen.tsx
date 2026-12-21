@@ -90,7 +90,7 @@ import VolumeControl from "./VolumeControl";
 import VerseList from "./VerseList";
 import TimingLegend from "./TimingLegend";
 import NoteInspector, { GroupInspector } from "./NoteInspector";
-import { SINGER_COLORS, SINGER_STRIP_HEIGHT, effectiveSinger, fillDuetSingers, fixOverlaps } from "./duet";
+import { SINGER_COLORS, SINGER_STRIP_HEIGHT, effectiveSinger, fillDuetBreaks, fillDuetSingers, fixOverlaps } from "./duet";
 
 // USKMaker - Fase 4: tela de revisão manual do alinhamento (estilo Yass).
 //
@@ -343,6 +343,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       try {
         const data = await invoke<ReviewData>("load_song", { outDir, lang });
         if (cancelled) return;
+        if (data.song.duet) fillDuetBreaks(data.song);
         setSong(data.song);
         setAudioPath(data.audioPath);
         setVocalsPath(data.vocalsPath);
@@ -2637,6 +2638,9 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       if (s.duet) {
         toSave = { ...s, notes: s.notes.map((n) => ({ ...n })) };
         fillDuetSingers(toSave.notes);
+        fillDuetBreaks(toSave);
+        setSong(toSave);
+        songRef.current = toSave;
       }
       const result = await invoke<SaveResult>("save_song", { outDir, song: toSave, lang });
       setWarnings(result.warnings);
