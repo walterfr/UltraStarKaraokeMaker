@@ -653,7 +653,9 @@ def rerender_from_folder(song_dir: Path) -> Path:
         raise FileNotFoundError(msg("no_json", dir=song_dir))
 
     data = json.loads(json_path.read_text(encoding="utf-8"))
-    song = Song(**{**data, "notes": [Note(**n) for n in data["notes"]]})
+    # Campos que só o Rust usa (chart importado: source_txt, break_beat...) ficam fora.
+    notes = [Note(**{k: n[k] for k in Note.__dataclass_fields__ if k in n}) for n in data["notes"]]
+    song = Song(**{**{k: data[k] for k in Song.__dataclass_fields__ if k in data}, "notes": notes})
 
     audio_path = song_dir / song.mp3_filename
     if not audio_path.exists():

@@ -38,8 +38,9 @@ _VIDEO_EXTS = (".mp4", ".webm", ".mkv")
 
 
 def _find_chart_txt(d: Path) -> Path | None:
-    """O .txt do chart (ignora auxiliares '_*')."""
-    for p in sorted(d.glob("*.txt")):
+    """O .txt do chart (ignora auxiliares '_*'; "[DUET]" antigo por último, como o
+    chart_txts do Rust)."""
+    for p in sorted(d.glob("*.txt"), key=lambda p: ("[DUET]" in p.name.upper(), p.name)):
         if not p.name.startswith("_"):
             return p
     return None
@@ -64,12 +65,23 @@ def _find_audio(d: Path) -> Path | None:
     return None
 
 
+def _read_chart(txt: Path) -> str:
+    """UTF-8 (com ou sem BOM) ou Windows-1252, como o decode_txt do Rust."""
+    data = txt.read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
+
 def _upsert_header(txt: Path, key: str, value: str) -> None:
     """Insere/atualiza um header '#KEY:value' no .txt UltraStar. Se a chave já
     existe, substitui; senão insere antes da primeira linha de nota."""
     if not txt.exists():
         return
-    lines = txt.read_text(encoding="utf-8").splitlines()
+    # regravado em UTF-8, então um #ENCODING antigo passaria a mentir
+    lines = [ln for ln in _read_chart(txt).splitlines()
+             if not ln.strip().upper().startswith("#ENCODING:")]
     up = key.upper()
     for i, ln in enumerate(lines):
         if ln.strip().upper().startswith(f"#{up}:"):

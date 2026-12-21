@@ -46,6 +46,11 @@ pub struct Note {
     /// fora do modo dueto. Opcional para compatibilidade com JSONs antigos.
     #[serde(default)]
     pub singer: i64,
+    /// Beat da quebra de frase escrita depois desta nota num .txt importado.
+    /// Fica na nota (e não numa lista de índices) para acompanhá-la nas edições
+    /// da Revisão. None = a quebra sai no início da nota seguinte.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub break_beat: Option<i64>,
 }
 
 fn default_note_type() -> String {
@@ -125,6 +130,13 @@ pub struct Song {
     pub p1_name: Option<String>,
     #[serde(default)]
     pub p2_name: Option<String>,
+    /// Headers de um .txt importado que o USKMaker não usa ("EDITION:x"),
+    /// guardados para o Salvar devolvê-los (issue #58).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_headers: Vec<String>,
+    /// Nome do .txt de onde a música foi importada: é nele que o Salvar grava.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_txt: Option<String>,
 }
 
 fn default_version() -> String {
@@ -281,6 +293,9 @@ impl Song {
             }
         }
         lines.push(format!("#CREATOR:{}", self.creator));
+        for header in &self.extra_headers {
+            lines.push(format!("#{}", header));
+        }
 
         let phrase_break_set: HashSet<usize> =
             self.phrase_breaks_after_index.iter().cloned().collect();
@@ -322,7 +337,13 @@ impl Song {
                 note.note_type, note.start_beat, note.duration_beats, note.pitch, note.text
             ));
             if phrase_break_set.contains(i) && pos + 1 < block.len() {
-                out.push(format!("- {}", block[pos + 1].1.start_beat));
+                let next = block[pos + 1].1.start_beat;
+                // Nota editada pode ter passado por cima da quebra importada.
+                let beat = note
+                    .break_beat
+                    .filter(|b| (note.start_beat + note.duration_beats..=next).contains(b))
+                    .unwrap_or(next);
+                out.push(format!("- {}", beat));
             }
         }
         out
@@ -383,13 +404,20 @@ impl Song {
         let mut creator = default_creator();
         let mut p1_name: Option<String> = None;
         let mut p2_name: Option<String> = None;
+        // Dueto é ter blocos P1/P2 no corpo: só o header #P1 não basta, e
+        // marcar dueto sem bloco faria o writer descartar todas as notas.
         let mut duet = false;
         let mut current_singer: i64 = 0;
+        let mut audio = String::new();
+        let mut extra_headers: Vec<String> = Vec::new();
+        // #RELATIVE:yes: beats contados a partir da última quebra do bloco.
+        let mut relative = false;
+        let mut offset: i64 = 0;
 
         let mut notes: Vec<Note> = Vec::new();
         let mut phrase_breaks_after_index: Vec<usize> = Vec::new();
 
-        for line in content.lines() {
+        for line in content.trim_start_matches('\u{feff}').lines() {
             let trimmed = line.trim();
             if trimmed.is_empty() {
                 continue;
@@ -403,6 +431,10 @@ impl Song {
                         "TITLE" => title = val.to_string(),
                         "ARTIST" => artist = val.to_string(),
                         "MP3" => mp3_filename = val.to_string(),
+                        "AUDIO" => audio = val.to_string(),
+                        "RELATIVE" => relative = val.eq_ignore_ascii_case("yes"),
+                        // o .txt é sempre regravado em UTF-8
+                        "ENCODING" => {}
                         "BPM" => {
                             let norm = val.replace(',', ".");
                             bpm = norm.parse::<f64>().unwrap_or(0.0);
@@ -413,7 +445,7 @@ impl Song {
                         }
                         "VERSION" => version = val.to_string(),
                         "GENRE" => genre = Some(val.to_string()),
-                        "YEAR" => year = val.parse::<i64>().ok(),
+                        "YEAR" if val.parse::<i64>().is_ok() => year = val.parse::<i64>().ok(),
                         "LANGUAGE" => language = Some(val.to_string()),
                         "COVER" => cover_filename = Some(val.to_string()),
                         "VIDEO" => video_filename = Some(val.to_string()),
@@ -424,7 +456,7 @@ impl Song {
                         "VIDEOGAP" => {
                             video_gap = val.replace(',', ".").parse::<f64>().ok();
                         }
-                        "PREVIEWSOUND" | "START" => {
+                        "PREVIEWSTART" => {
                             preview_start = val.replace(',', ".").parse::<f64>().ok();
                         }
                         "MEDLEYSTARTBEAT" => medley_start_beat = val.parse::<i64>().ok(),
@@ -433,39 +465,41 @@ impl Song {
                         "INSTRUMENTAL" => instrumental_filename = Some(val.to_string()),
                         "TAGS" => tags = Some(val.to_string()),
                         "CREATOR" => creator = val.to_string(),
-                        "P1" => {
-                            duet = true;
-                            p1_name = Some(val.to_string());
+                        "P1" | "DUETSINGERP1" => p1_name = Some(val.to_string()),
+                        "P2" | "DUETSINGERP2" => p2_name = Some(val.to_string()),
+                        _ => {
+                            if !val.is_empty() {
+                                extra_headers.push(format!("{}:{}", tag, val));
+                            }
                         }
-                        "P2" => {
-                            duet = true;
-                            p2_name = Some(val.to_string());
-                        }
-                        _ => {}
                     }
                 }
                 continue;
             }
 
-            if trimmed == "P1" {
+            // "P 1" é a grafia antiga; P3 = os dois cantores.
+            let marker = trimmed.replace(' ', "");
+            if let Some(n) = ["P1", "P2", "P3"].iter().position(|m| marker == *m) {
                 duet = true;
-                current_singer = 1;
-                continue;
-            }
-            if trimmed == "P2" {
-                duet = true;
-                current_singer = 2;
+                current_singer = n as i64 + 1;
+                offset = 0;
                 continue;
             }
             if trimmed == "E" {
                 break;
             }
-            if trimmed.starts_with('-') {
-                if !notes.is_empty() {
+            if let Some(rest) = trimmed.strip_prefix('-') {
+                let beats: Vec<i64> =
+                    rest.split_whitespace().filter_map(|b| b.parse().ok()).collect();
+                if let Some(last) = notes.last_mut().filter(|n| n.singer == current_singer) {
+                    last.break_beat = beats.first().map(|b| b + offset);
                     let last_idx = notes.len() - 1;
                     if !phrase_breaks_after_index.contains(&last_idx) {
                         phrase_breaks_after_index.push(last_idx);
                     }
+                }
+                if relative {
+                    offset += beats.last().copied().unwrap_or(0);
                 }
                 continue;
             }
@@ -493,7 +527,7 @@ impl Song {
                 };
                 let text_str = parts.next().unwrap_or("");
 
-                let start_beat = start_str.parse::<i64>().unwrap_or(0);
+                let start_beat = start_str.parse::<i64>().unwrap_or(0) + offset;
                 let duration_beats = dur_str.parse::<i64>().unwrap_or(1);
                 let pitch = pitch_str.parse::<i64>().unwrap_or(0);
 
@@ -506,12 +540,21 @@ impl Song {
                     source: None,
                     score: None,
                     singer: current_singer,
+                    break_beat: None,
                 });
             }
         }
 
         if title.is_empty() && artist.is_empty() && notes.is_empty() {
             return Err("Arquivo UltraStar não contém cabeçalhos nem notas válidas".to_string());
+        }
+
+        if !audio.is_empty() {
+            mp3_filename = audio; // pela spec, #AUDIO vence o #MP3
+        }
+        if duet {
+            (notes, phrase_breaks_after_index) =
+                interleave_duet(notes, &phrase_breaks_after_index);
         }
 
         Ok(Song {
@@ -543,12 +586,69 @@ impl Song {
             duet,
             p1_name,
             p2_name,
+            extra_headers,
+            source_txt: None,
         })
     }
 
     pub fn from_txt_file<P: AsRef<Path>>(path: P) -> Result<Song, String> {
-        let content = fs::read_to_string(path.as_ref())
-            .map_err(|e| format!("Falha ao ler {}: {}", path.as_ref().display(), e))?;
-        Self::from_txt_str(&content)
+        let path = path.as_ref();
+        let bytes =
+            fs::read(path).map_err(|e| format!("Falha ao ler {}: {}", path.display(), e))?;
+        let mut song = Self::from_txt_str(&decode_txt(&bytes))?;
+        song.source_txt = path.file_name().map(|n| n.to_string_lossy().into_owned());
+        Ok(song)
     }
+}
+
+/// Texto de um .txt UltraStar: UTF-8 ou, se inválido, Windows-1252 (os 15 charts
+/// da biblioteca de 1971 que não eram UTF-8 são todos assim).
+pub fn decode_txt(bytes: &[u8]) -> String {
+    // 0x80..=0x9F, a única faixa em que o Windows-1252 difere do Latin-1.
+    const C1: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
+        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
+        'ž', 'Ÿ',
+    ];
+    match std::str::from_utf8(bytes) {
+        Ok(s) => s.to_string(),
+        Err(_) => bytes
+            .iter()
+            .map(|&b| match b {
+                0x80..=0x9f => C1[usize::from(b - 0x80)],
+                _ => char::from(b),
+            })
+            .collect(),
+    }
+}
+
+/// O .txt traz o bloco P1 inteiro e depois o P2; a Revisão espera as notas em
+/// ordem de tempo. Nota idêntica nos dois blocos volta a ser "ambos" (3), que é
+/// como o writer a gravou.
+fn interleave_duet(notes: Vec<Note>, breaks: &[usize]) -> (Vec<Note>, Vec<usize>) {
+    let breaks: HashSet<usize> = breaks.iter().copied().collect();
+    let mut tagged: Vec<(Note, bool)> = notes
+        .into_iter()
+        .enumerate()
+        .map(|(i, mut n)| {
+            if n.singer == 0 {
+                n.singer = 1; // nota antes do primeiro marcador
+            }
+            (n, breaks.contains(&i))
+        })
+        .collect();
+    tagged.sort_by_key(|(n, _)| (n.start_beat, n.singer));
+    let mut out: Vec<(Note, bool)> = Vec::new();
+    for (n, brk) in tagged {
+        if let Some((prev, _)) = out.last_mut().filter(|(p, pb)| {
+            let twin = Note { singer: 1, ..n.clone() };
+            n.singer == 2 && *p == twin && *pb == brk
+        }) {
+            prev.singer = 3;
+            continue;
+        }
+        out.push((n, brk));
+    }
+    let breaks = (0..out.len()).filter(|&i| out[i].1).collect();
+    (out.into_iter().map(|(n, _)| n).collect(), breaks)
 }

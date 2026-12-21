@@ -15,6 +15,8 @@ export interface USNote {
   score?: number | null;
   // Dueto: 0 solo, 1 P1, 2 P2, 3 ambos (ver duet.ts). Ignorado fora de dueto.
   singer?: number;
+  // Beat da quebra de frase depois desta nota, vindo de um .txt importado.
+  break_beat?: number;
 }
 
 export interface USSong {
@@ -46,6 +48,9 @@ export interface USSong {
   duet?: boolean;
   p1_name?: string | null;
   p2_name?: string | null;
+  // Só em música importada de .txt; a Revisão os devolve intactos ao salvar.
+  extra_headers?: string[];
+  source_txt?: string;
 }
 
 export interface ReviewData {
