@@ -170,3 +170,50 @@ def test_apply_golden_notes_supports_rap_golden():
     assert "G" in types or "*" in types
     r_note = [n for n in golden if n.text == "yo "][0]
     assert r_note.note_type == "G"
+
+
+class _TrackExtractor:
+    """Voz sintética: 0,5 s em A4 (pitch 9) e 0,5 s em C5 (pitch 12), quadros de 10 ms."""
+
+    def extract_word_track(self, audio_path, start_s, end_s):
+        from pipeline.pitch import PitchTrack
+
+        ts = np.arange(start_s, end_s, 0.01)
+        hz = np.where(ts < start_s + 0.5, 440.0, 523.25)
+        return PitchTrack(timestamps=ts, pitch_hz=hz, confidence=np.full(ts.size, 0.9), voicing=np.ones(ts.size, bool))
+
+    def summarize_track_window(self, track, start_s, end_s):
+        from pipeline.pitch import PitchExtractor
+
+        return PitchExtractor.summarize_track_window(self, track, start_s, end_s)
+
+
+def test_split_selected_notes_parte_onde_o_tom_muda():
+    from pipeline.repitch import split_selected_notes
+
+    # bpm 240 -> 16 beats/s: a nota de 16 beats dura 1 s
+    notes = [
+        Note(start_beat=0, duration_beats=4, pitch=0, text="with "),
+        Note(start_beat=8, duration_beats=16, pitch=0, text="you "),
+        Note(start_beat=30, duration_beats=2, pitch=0, text="x ", note_type="F"),
+    ]
+    pieces = split_selected_notes(notes, [1, 2], 240.0, 0, "dummy.wav", _TrackExtractor())
+    assert list(pieces) == [1]  # "F" fica de fora
+    (s1, d1, p1), (s2, d2, p2) = pieces[1]
+    assert (s1, p1, p2) == (8, 9, 12)
+    assert 15 <= s2 <= 17 and s2 + d2 == 24  # corte perto da metade, fim preservado
+    assert s1 + d1 == s2 - 1  # folga de 1 beat entre as partes
+
+
+def test_split_selected_notes_dobra_salto_de_oitava():
+    from pipeline.repitch import split_selected_notes
+
+    class _Octave(_TrackExtractor):
+        def extract_word_track(self, audio_path, start_s, end_s):
+            tr = super().extract_word_track(audio_path, start_s, end_s)
+            tr.pitch_hz[tr.timestamps >= start_s + 0.5] = 1046.5  # C6 = 24: uma oitava acima do C5
+            return tr
+
+    notes = [Note(start_beat=8, duration_beats=16, pitch=9, text="you ")]
+    pieces = split_selected_notes(notes, [0], 240.0, 0, "dummy.wav", _Octave())
+    assert [p[2] for p in pieces[0]] == [9, 12]

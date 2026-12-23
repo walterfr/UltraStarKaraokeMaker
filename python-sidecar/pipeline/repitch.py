@@ -10,6 +10,11 @@ Permite:
   2. Medir objetivamente quão bem os pitches das notas batem com a faixa vocal
      isolada (Simple = classe de nota ignorando oitava; Accurate = oitava exata).
 
+  3. Só nas notas selecionadas na revisão (`repitch_indices` no JSON): cada
+     nota longa é partida em nota + continuações "~" onde o tom muda, pela
+     mesma regra de melisma da geração (`detect_melisma_notes`). Pedido no
+     Discord (23/12/2026): nota sustentada que muda de tom saía com um só.
+
 Uso via CLI (chamado pelo comando Tauri `repitch_song`):
     python -m pipeline.repitch --dir "C:/caminho/pacote"
 """
@@ -24,7 +29,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .beatgrid import BeatGrid
-from .build_song import fold_octave_outliers_to_context, snap_octave_outliers
+from .build_song import detect_melisma_notes, fold_octave_outliers_to_context, snap_octave_outliers
 from .pitch import PitchExtractor
 from .ultrastar_writer import Note
 
@@ -206,6 +211,60 @@ def repitch_notes_from_audio(
     )
 
 
+def split_selected_notes(
+    notes: list[Note],
+    indices: list[int],
+    bpm: float,
+    gap_ms: int,
+    audio_path: Path | str,
+    pitch_extractor: PitchExtractor | None = None,
+) -> dict[int, list[list[int]]]:
+    """
+    Para cada nota selecionada (menos "F"), devolve as partes
+    `[start_beat, duration_beats, pitch]` em que ela vira: uma só (só o tom
+    novo) ou várias, se o tom muda dentro dela (a 1ª fica com a sílaba e as
+    outras viram "~" na revisão, que também renumera as quebras de frase).
+    Começo e fim da nota não mudam; nota sem voz medida fica de fora.
+    """
+    extractor = pitch_extractor or PitchExtractor()
+    grid = BeatGrid(bpm=bpm)
+    out: dict[int, list[list[int]]] = {}
+    for i in sorted(set(indices)):
+        if not 0 <= i < len(notes) or notes[i].note_type == "F":
+            continue
+        n = notes[i]
+        end_beat = n.start_beat + max(1, n.duration_beats)
+        start_s = grid.beat_to_seconds(n.start_beat, gap_ms)
+        end_s = grid.beat_to_seconds(end_beat, gap_ms)
+        track = extractor.extract_word_track(str(audio_path), start_s, end_s)
+        parts: list[list[int]] = []  # [start, pitch]
+        for run_start, run_end in detect_melisma_notes(track, start_s, end_s):
+            res = extractor.summarize_track_window(track, run_start, run_end)
+            if res.confidence < 0.5:
+                continue  # sem voz: o trecho fica com a parte anterior
+            beat = n.start_beat if not parts else grid.seconds_to_beat(run_start, gap_ms)
+            # salto de oitava ou mais é erro de leitura (harmônico, instrumento
+            # na mistura): volta para a oitava mais perto da parte anterior (a
+            # 1ª, da nota como estava), como o `fold_octave_outliers_to_context`
+            ref = parts[-1][1] if parts else n.pitch
+            pitch = res.ultrastar_pitch
+            if abs(pitch - ref) >= 12:
+                pitch += 12 * round((ref - pitch) / 12)
+            if parts and (pitch == parts[-1][1] or beat <= parts[-1][0] or beat >= end_beat):
+                continue  # mesmo tom (ou não cabe 1 beat): junta na anterior
+            parts.append([beat, pitch])
+        if not parts:
+            continue
+        parts[0][0] = n.start_beat
+        ends = [p[0] for p in parts[1:]] + [end_beat]
+        # folga de 1 beat entre as partes, como o `ensure_min_note_gap` da geração
+        out[i] = [
+            [s, e - s - (1 if k < len(parts) - 1 and e - s >= 2 else 0), p]
+            for k, ((s, p), e) in enumerate(zip(parts, ends))
+        ]
+    return out
+
+
 def resolve_package_vocal_audio(out_dir: Path, song_dict: dict) -> Path | None:
     """
     Procura a melhor fonte vocal disponível na pasta do pacote:
@@ -268,6 +327,12 @@ def main() -> int:
     phrase_breaks = [int(b) for b in song_dict.get("phrase_breaks_after_index", [])]
     bpm = float(song_dict["bpm"])
     gap_ms = int(song_dict.get("gap_ms", 0))
+
+    indices = song_dict.get("repitch_indices")
+    if indices is not None:
+        pieces = split_selected_notes(notes, [int(i) for i in indices], bpm, gap_ms, audio_path)
+        print(json.dumps({"pieces": {str(k): v for k, v in pieces.items()}}))
+        return 0
 
     result = repitch_notes_from_audio(
         notes=notes,
