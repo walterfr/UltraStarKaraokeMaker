@@ -4,6 +4,12 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Unreleased]
+
+### Fixed
+
+- **Generation on PCs without the Visual C++ Redistributable:** the separation failed with `Could not find module ... libtorchaudio.pyd`, because `torchaudio` needs `VCOMP140.DLL`, which Windows does not ship (`onnxruntime` and `torch` need `MSVCP140_1.dll` and `MSVCP140.dll`). The setup now installs these DLLs when they are missing, without admin rights, and the final check loads `torchaudio`. Found in the Microsoft Store certification. If your generation failed this way, click "Update AI tools".
+
 ## [2.15.1] - 2026-12-21
 
 Edit songs from other sources without damaging the chart (#58), and phrase breaks in harmonies (#55).
