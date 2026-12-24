@@ -627,6 +627,45 @@ if ($depsExit -ne 0) { Fail "Failed to install the dependencies (requirements.tx
 Remove-Item $constraintsFile -Force -ErrorAction SilentlyContinue
 
 # ---------------------------------------------------------------------------
+# 6b2. Microsoft Visual C++ runtime DLLs that Windows does not ship
+# ---------------------------------------------------------------------------
+# FOUND 2026-12-23 (Microsoft Store certification, Surface Laptop 4, CPU only):
+# generation died at the separation with "Could not find module
+# ...\torchaudio\lib\libtorchaudio.pyd (or one of its dependencies)". Reading
+# the import tables of every .pyd/.dll in the venv: libtorchaudio.pyd needs
+# VCOMP140.DLL (OpenMP), onnxruntime needs MSVCP140_1.dll and torch needs
+# MSVCP140.dll. None of them comes with Windows or inside the wheels - only
+# with the Visual C++ Redistributable, which a clean machine lacks. (The
+# vcruntime140*.dll are fine: the Python install ships them.)
+#
+# The fix needs no admin rights and no vc_redist.exe: the msvc-runtime wheel
+# carries the DLLs and we copy the missing ones next to the REAL python.exe
+# (the venv's python.exe only launches the base one). The application folder
+# is searched first by every DLL load, whatever the import order. MEASURED
+# here: with copies there, torch/torchaudio/onnxruntime loaded them instead of
+# the System32 ones. A base folder we cannot write (a system Python) falls
+# back to the folders of the three modules that need them.
+$vcDlls = @('msvcp140.dll', 'msvcp140_1.dll', 'vcomp140.dll')
+$sys32 = Join-Path $env:WINDIR 'System32'
+$missingVc = @($vcDlls | Where-Object { -not (Test-Path (Join-Path $sys32 $_)) })
+if ($missingVc.Count -gt 0) {
+    Write-Step "Installing the Visual C++ runtime DLLs missing from Windows ($($missingVc -join ', '))"
+    & $uvExe pip install --python "$venvPython" "msvc-runtime"
+    if ($LASTEXITCODE -ne 0) { Fail "Failed to install msvc-runtime (Visual C++ runtime DLLs)." }
+    $basePrefix = "$(& $venvPython -c "import sys; print(sys.base_prefix)" | Select-Object -Last 1)".Trim()
+    $sitePkgs = Join-Path $venvDir "Lib\site-packages"
+    try {
+        foreach ($dll in $missingVc) { Copy-Item (Join-Path $venvDir $dll) $basePrefix -Force -ErrorAction Stop }
+        Write-Ok "Copied next to $basePrefix\python.exe"
+    } catch {
+        foreach ($sub in @('torch\lib', 'torchaudio\lib', 'onnxruntime\capi')) {
+            foreach ($dll in $missingVc) { Copy-Item (Join-Path $venvDir $dll) (Join-Path $sitePkgs $sub) -Force }
+        }
+        Write-Ok "Copied into torch, torchaudio and onnxruntime ($basePrefix is read-only)"
+    }
+}
+
+# ---------------------------------------------------------------------------
 # 6c. AMD: Whisper on the GPU too (CTranslate2 ROCm build)
 # ---------------------------------------------------------------------------
 # Whisper runs on CTranslate2, not torch, and the CTranslate2 on PyPI only
@@ -773,7 +812,11 @@ if ($tcExit -eq 0 -and ($tcOut -join "`n") -match 'TC_OK') {
 # cause: the VC++ Redistributable is missing), the whole sidecar dies on
 # import, except THAT WAS NOT TESTED here - the setup reported "all good" and
 # the user only discovered the breakage in the middle of a real generation.
-$coreModules = @('whisperx', 'demucs', 'librosa', 'mutagen', 'swift_f0')
+#
+# torchaudio was missing too (2026-12-23, Store certification): `import demucs`
+# does not load it, so a missing VCOMP140.DLL passed here and only broke the
+# generation. `import torchaudio` loads libtorchaudio.pyd (see step 6b2).
+$coreModules = @('whisperx', 'demucs', 'torchaudio', 'librosa', 'mutagen', 'swift_f0')
 # audio_separator = OPTIONAL: it is the lead-vocal rescue (2nd pass). At
 # runtime the import is lazy inside a try/except (pipeline/separate.py), so the
 # pipeline ALREADY falls back to the Demucs stem without it. Rejecting the
