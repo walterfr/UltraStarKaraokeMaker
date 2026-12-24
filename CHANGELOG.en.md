@@ -4,7 +4,9 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
-## [Unreleased]
+## [2.15.2] - 2026-12-23
+
+Re-pitch only the selected notes, and generation on PCs without Visual C++.
 
 ### Added
 

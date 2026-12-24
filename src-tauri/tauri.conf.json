@@ -42,7 +42,7 @@
   },
   "productName": "USKMaker",
   "mainBinaryName": "USKMaker",
-  "version": "2.15.1",
+  "version": "2.15.2",
   "identifier": "br.com.walterfr.uskmaker",
   "plugins": {
     "updater": {
