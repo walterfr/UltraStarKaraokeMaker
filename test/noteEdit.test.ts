@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  applyRepitchPieces,
   continuationTexts,
   copyNotes,
   duplicateNotes,
@@ -121,4 +122,29 @@ test("duplicateNotes (Ctrl+D com várias notas): cópia exata logo depois do fim
   assert.deepEqual(spans(s), [[0, 2], [4, 2], [6, 2], [10, 2], [16, 2]]);
   assert.deepEqual(texts(s), ["na ", "na ", "na ", "na ", "fim "]);
   assert.deepEqual(s.phrase_breaks_after_index, [1, 3]);
+});
+
+test("repitch da seleção parte a nota em sílaba + ~ e leva a quebra para a última parte", () => {
+  const s = song([n(0, 4, "with "), n(8, 16, "you "), n(30, 4, "la ")], [1, 2]);
+  const made = applyRepitchPieces(s, 1, [
+    [8, 7, 9],
+    [16, 8, 12],
+  ]);
+  assert.equal(made, 1);
+  assert.deepEqual(
+    s.notes.map((x) => [x.start_beat, x.duration_beats, x.text, x.pitch]),
+    [
+      [0, 4, "with ", 0],
+      [8, 7, "you", 9],
+      [16, 8, "~ ", 12],
+      [30, 4, "la ", 0],
+    ]
+  );
+  assert.deepEqual(s.phrase_breaks_after_index, [2, 3]);
+});
+
+test("repitch da seleção com uma parte só troca o pitch e mais nada", () => {
+  const s = song([n(8, 16, "you ")]);
+  assert.equal(applyRepitchPieces(s, 0, [[8, 16, 5]]), 0);
+  assert.deepEqual(s.notes, [n(8, 16, "you ", 5)]);
 });

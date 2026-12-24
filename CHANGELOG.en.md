@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Re-pitch only the selected notes:** with one or more notes selected in Review, the "🎯 Re-pitch (AI)" button measures only those and leaves the pitch of the others alone. A long note (0.8 s or more) whose pitch changes is split into a note plus "~" continuations, each with its own pitch, the same way generation handles sustained syllables. If the note came out short, stretch it to the end of the singing first. One Ctrl+Z undoes it. With nothing selected, the button works as before.
+
 ### Fixed
 
 - **Generation on PCs without the Visual C++ Redistributable:** the separation failed with `Could not find module ... libtorchaudio.pyd`, because `torchaudio` needs `VCOMP140.DLL`, which Windows does not ship (`onnxruntime` and `torch` need `MSVCP140_1.dll` and `MSVCP140.dll`). The setup now installs these DLLs when they are missing, without admin rights, and the final check loads `torchaudio`. Found in the Microsoft Store certification. If your generation failed this way, click "Update AI tools".

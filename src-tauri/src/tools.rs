@@ -56,12 +56,18 @@ pub async fn repitch_song(
     app: tauri::AppHandle,
     out_dir: String,
     song: Song,
+    indices: Option<Vec<usize>>,
     lang: String,
 ) -> Result<serde_json::Value, String> {
     let (code_dir, python) = resolve_sidecar(&app, &lang)?;
     let dir = PathBuf::from(&out_dir);
     let temp_in = dir.join("_repitch_in.json");
-    let json = serde_json::to_string_pretty(&song)
+    let mut value = serde_json::to_value(&song).map_err(|e| tr_err(&lang, "json_serialize", &e))?;
+    // notas selecionadas na revisão: o repitch.py as parte onde o tom muda
+    if let Some(idx) = indices {
+        value["repitch_indices"] = serde_json::json!(idx);
+    }
+    let json = serde_json::to_string_pretty(&value)
         .map_err(|e| tr_err(&lang, "json_serialize", &e))?;
     std::fs::write(&temp_in, json).map_err(|e| {
         tr(&lang, "write_file")

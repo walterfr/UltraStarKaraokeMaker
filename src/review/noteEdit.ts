@@ -168,3 +168,34 @@ export function duplicateNotes<T extends NoteLike>(song: SongLike<T>, idxs: Iter
   const first = Math.min(...[...new Set(idxs)].filter((i) => song.notes[i]).map((i) => song.notes[i].start_beat));
   return insertClip(song, clip, first + clip.span);
 }
+
+/** Parte do repitch por seleção: `[start_beat, duration_beats, pitch]` (python-sidecar/pipeline/repitch.py). */
+export type RepitchPiece = [number, number, number];
+
+/**
+ * Troca a nota `idx` pelas partes medidas pelo repitch: corta com `splitNote`
+ * (sílaba na 1ª, "~" nas outras, quebra de frase depois da última) e aplica
+ * tempo e pitch de cada parte. Devolve quantas notas foram criadas.
+ */
+export function applyRepitchPieces<T extends NoteLike & { pitch: number }>(
+  song: SongLike<T>,
+  idx: number,
+  pieces: RepitchPiece[]
+): number {
+  if (!song.notes[idx] || pieces.length === 0) return 0;
+  let made = 0;
+  for (let j = pieces.length - 1; j >= 1; j--) {
+    if (splitNote(song, idx, pieces[j][0]) !== null) made++;
+  }
+  // corte recusado (nota de 1 beat) = menos notas que partes: fica só o tom da 1ª
+  const used = made === pieces.length - 1 ? pieces : [pieces[0]];
+  used.forEach(([start, dur, pitch], j) => {
+    const n = song.notes[idx + j];
+    if (used.length > 1) {
+      n.start_beat = start;
+      n.duration_beats = dur;
+    }
+    n.pitch = pitch;
+  });
+  return made;
+}

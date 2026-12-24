@@ -27,12 +27,14 @@ import ShortcutLegend from "./ShortcutLegend";
 import {
   copyNotes,
   duplicateNotes,
+  applyRepitchPieces,
   extendNote,
   insertClip,
   roomAfter,
   sliceBeat,
   splitNote,
   type NoteClip,
+  type RepitchPiece,
 } from "./noteEdit";
 import { BufferPlayer, ReviewAudio, audioMimeType } from "./bufferPlayer";
 import {
@@ -2738,6 +2740,11 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   async function handleRepitch() {
     const s = songRef.current;
     if (!s) return;
+    // com notas selecionadas, só elas: cada uma é partida onde o tom muda
+    const group = multiSelectedRef.current;
+    const indices =
+      group.size > 1 ? Array.from(group) : selectedRef.current !== null ? [selectedRef.current] : null;
+    if (indices) return handleRepitchSelection(s, indices);
     setRepitching(true);
     setStatusMsg(t("revRepitchRunning"));
     setActionError(null);
@@ -2762,6 +2769,37 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
           acc: res.after_score.accurate,
         })
       );
+      draw();
+    } catch (err) {
+      setStatusMsg(null);
+      setActionError(typeof err === "string" ? err : t("revSaveError"));
+    } finally {
+      setRepitching(false);
+    }
+  }
+
+  async function handleRepitchSelection(s: USSong, indices: number[]) {
+    setRepitching(true);
+    setStatusMsg(t("revRepitchRunning"));
+    setActionError(null);
+    try {
+      const res = await invoke<{ pieces: Record<string, RepitchPiece[]> }>("repitch_song", {
+        outDir,
+        song: s,
+        indices,
+        lang,
+      });
+      const found = Object.entries(res.pieces).map(([i, p]) => [Number(i), p] as const);
+      let made = 0;
+      mutate((d) => {
+        // de trás para frente: partir uma nota não mexe nos índices das anteriores
+        for (const [i, p] of found.sort((a, b) => b[0] - a[0])) made += applyRepitchPieces(d, i, p);
+      });
+      setSelected(null);
+      selectedRef.current = null;
+      setMultiSelected(new Set());
+      multiSelectedRef.current = new Set();
+      setStatusMsg(t("revRepitchSelDone", { n: found.length, k: made }));
       draw();
     } catch (err) {
       setStatusMsg(null);

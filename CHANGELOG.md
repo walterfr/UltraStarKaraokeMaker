@@ -6,6 +6,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Re-calcular pitches só nas notas selecionadas:** com uma ou mais notas selecionadas na Revisão, o botão "🎯 Re-calcular Pitches" mede só elas e não mexe no tom das outras. Nota longa (0,8 s ou mais) cujo tom muda é partida em nota + continuações "~", cada uma com o seu tom, como a geração faz com sílabas sustentadas. Estique a nota até o fim do canto antes, se ela saiu curta. Um Ctrl+Z desfaz. Sem seleção, o botão funciona como antes.
+
 ### Corrigido
 
 - **Geração em PC sem o Visual C++ Redistributable:** a separação quebrava com `Could not find module ... libtorchaudio.pyd`, porque o `torchaudio` precisa do `VCOMP140.DLL`, que o Windows não traz (o `onnxruntime` e o `torch` precisam de `MSVCP140_1.dll` e `MSVCP140.dll`). O setup agora instala essas DLLs quando faltam, sem pedir administrador, e a verificação final carrega o `torchaudio`. Achado na certificação da Microsoft Store. Se a sua geração falhou assim, clique em "Atualizar ferramentas de IA".
