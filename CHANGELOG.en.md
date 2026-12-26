@@ -4,6 +4,21 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Unreleased]
+
+Syllable splitting learned from hand-made charts, sing-along difficulty and calibration, export for USDB, and YouTube subtitles as lyrics.
+
+### Added
+
+- **Sing-along difficulty, as in UltraStar:** with the microphone on (`M`) in Review, pick Easy (±2 semitones), Medium (±1) or Hard (exact note); the octave doesn't matter, as in the game. The trace turns white where you hit, and the piano roll corner shows your hit rate over the last 5 s. Freestyle notes don't count; in a filtered duet, only the visible singer counts.
+- **Calibrate the microphone delay:** the "Calibrate" button plays 6 clicks and measures how late your voice arrives (speakers, mic, processing); you can also set it by hand in ms. If echo cancellation removes the click, clap along.
+- **Export for USDB (.txt):** a button in Review, next to MIDI, that saves a copy of the chart for upload to usdb.animux.de: no local file headers (`#MP3`, `#COVER`, `#VOCALS`...), the YouTube link in `#VIDEO:v=<id>` as usdb_syncer reads it, and CRLF line endings. It is saved outside the song folder, so the game doesn't list a `.txt` without audio.
+- **Use YouTube subtitles as lyrics:** with a YouTube link, the button next to "Search lyrics" fetches only the subtitles (manual first; automatic in the original language before translated ones), strips marks like `[Music]` and the rolling repeats, and loads them as unapproved synced lyrics, like LRCLIB's. Automatic subtitles need review.
+
+### Changed
+
+- **Syllable splitting learned from hand-made charts** (English, Portuguese, Spanish, German, Italian, French and Japanese romaji), with the tables and rules from [Tune Studio](https://github.com/byzeni/tunestudio) (MIT). Words of 2+ syllables split as in the chart, measured on the library: English 42% → 70%, Portuguese 77% → 88%, Spanish 68% → 93%, German 59% → 93% (the tables come from USDB charts, like the library; with the rules only, without the word table: English 43% → 70%, Spanish 70% → 94%). On the 55 test songs, correct syllable starts 0.630 → 0.637 and fully correct notes (with the end) 0.239 → 0.244; nothing got worse.
+
 ## [2.15.2] - 2026-12-23
 
 Re-pitch only the selected notes, and generation on PCs without Visual C++.

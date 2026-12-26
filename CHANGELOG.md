@@ -4,6 +4,21 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Unreleased]
+
+Divisão silábica aprendida de charts humanos, cantar junto com dificuldade e calibração, exportar para o USDB e legendas do YouTube como letra.
+
+### Adicionado
+
+- **Cantar junto com dificuldade, como no UltraStar:** com o microfone ligado (`M`) na Revisão, escolha Fácil (±2 semitons), Médio (±1) ou Difícil (nota exata); a oitava não importa, como no jogo. O rastro fica branco onde você acerta, e o canto do piano roll mostra a % de acerto dos últimos 5 s. Notas freestyle não contam; no dueto filtrado, só conta o cantor visível.
+- **Calibrar o atraso do microfone:** o botão "Calibrar" toca 6 cliques e mede quanto a sua voz chega atrasada (alto-falante, microfone, processamento); dá para ajustar à mão em ms. Se o cancelamento de eco apagar o clique, bata palma junto.
+- **Exportar para o USDB (.txt):** botão na Revisão, ao lado do MIDI, que grava uma cópia do chart para enviar ao usdb.animux.de: sem os arquivos locais (`#MP3`, `#COVER`, `#VOCALS`...), com o link do YouTube no `#VIDEO:v=<id>` como o usdb_syncer lê, e fins de linha CRLF. Fica fora da pasta da música, para o jogo não mostrar um `.txt` sem áudio.
+- **Usar legendas do YouTube como letra:** com link do YouTube, o botão ao lado de "Buscar letra" baixa só as legendas (manual primeiro; a automática no idioma original antes da traduzida), limpa marcações como `[Music]` e as repetições da rolagem, e entra como letra sincronizada não aprovada, igual à do LRCLIB. Legenda automática pede revisão.
+
+### Alterado
+
+- **Divisão silábica aprendida de charts humanos** (inglês, português, espanhol, alemão, italiano, francês e japonês em romaji), com as tabelas e regras do [Tune Studio](https://github.com/byzeni/tunestudio) (MIT). Palavras de 2+ sílabas divididas como no chart, medido na biblioteca: inglês 42% → 70%, português 77% → 88%, espanhol 68% → 93%, alemão 59% → 93% (as tabelas vêm de charts do USDB, como a biblioteca; só com as regras, sem a tabela de palavras: inglês 43% → 70%, espanhol 70% → 94%). Nas 55 músicas de teste, início de sílaba certo 0,630 → 0,637 e nota certa com o fim 0,239 → 0,244; nada piorou.
+
 ## [2.15.2] - 2026-12-23
 
 Re-calcular pitches só nas notas selecionadas e geração em PC sem o Visual C++.
