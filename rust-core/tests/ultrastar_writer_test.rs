@@ -415,3 +415,62 @@ fn le_windows_1252() {
     assert_eq!(uskmaker_core::decode_txt(b"cora\xe7\xe3o \x96 \x80"), "coração – €");
     assert_eq!(uskmaker_core::decode_txt("coração".as_bytes()), "coração");
 }
+
+#[test]
+fn youtube_id_extracts_from_common_links() {
+    use uskmaker_core::youtube_id;
+    let id = Some("dQw4w9WgXcQ".to_string());
+    for url in [
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "https://youtube.com/watch?feature=share&v=dQw4w9WgXcQ&list=PL123",
+        "https://m.youtube.com/watch?v=dQw4w9WgXcQ#t=30",
+        "https://music.youtube.com/watch?v=dQw4w9WgXcQ&si=abc",
+        "https://youtu.be/dQw4w9WgXcQ?si=xyz&t=12",
+        "youtu.be/dQw4w9WgXcQ",
+        "https://www.youtube.com/shorts/dQw4w9WgXcQ?feature=share",
+        "https://www.youtube.com/embed/dQw4w9WgXcQ",
+        "https://www.youtube.com/live/dQw4w9WgXcQ",
+    ] {
+        assert_eq!(youtube_id(url), id, "{url}");
+    }
+    for url in [
+        "https://vimeo.com/watch?v=dQw4w9WgXcQ",
+        "https://www.youtube.com/watch?v=short",
+        "https://www.youtube.com/@canal",
+        "https://notyoutube.com/watch?v=dQw4w9WgXcQ",
+        "",
+    ] {
+        assert_eq!(youtube_id(url), None, "{url}");
+    }
+}
+
+#[test]
+fn usdb_txt_uses_video_meta_tags_and_crlf() {
+    let mut song = load_fixture();
+    song.cover_filename = Some("capa.jpg".into());
+    song.video_filename = Some("clipe.mp4".into());
+    song.vocals_filename = Some("voz.ogg".into());
+    song.audio_url = Some("https://youtu.be/AAAAAAAAAAA".into());
+    song.video_url = Some("https://www.youtube.com/watch?v=BBBBBBBBBBB&t=3".into());
+    song.cover_url = Some("https://img.example/a,b.jpg".into());
+    song.video_gap = Some(1.5);
+    let txt = song.to_usdb_txt();
+    assert!(txt.contains("\r\n#VIDEO:a=AAAAAAAAAAA,v=BBBBBBBBBBB,co=https://img.example/a%2Cb.jpg\r\n"), "{txt}");
+    assert!(txt.contains("#VIDEOGAP:1.50\r\n"));
+    for tag in ["#MP3:", "#AUDIO", "#COVER", "#BACKGROUND:", "#VOCALS:", "#INSTRUMENTAL:", "#VIDEOURL:", "clipe.mp4"] {
+        assert!(!txt.contains(tag), "{tag} não devia sair:\n{txt}");
+    }
+    assert!(!txt.replace("\r\n", "").contains('\n'), "só CRLF");
+    assert!(txt.ends_with("E\r\n"));
+    // mesmo corpo de notas do .txt normal
+    assert_eq!(song.to_txt().lines().last(), txt.lines().last());
+
+    // áudio e clipe do mesmo vídeo: só v=; sem link do YouTube: sem #VIDEO
+    song.video_url = song.audio_url.clone();
+    song.cover_url = None;
+    assert!(song.to_usdb_txt().contains("\r\n#VIDEO:v=AAAAAAAAAAA\r\n"));
+    song.audio_url = None;
+    song.video_url = None;
+    let txt = song.to_usdb_txt();
+    assert!(!txt.contains("#VIDEO"), "{txt}");
+}

@@ -468,6 +468,35 @@ pub fn export_song_midi(out_dir: String, song: Song, lang: String) -> Result<Str
     Ok(midi_path.to_string_lossy().to_string())
 }
 
+/// Cópia do chart no formato do USDB (`to_usdb_txt`) no caminho que o usuário
+/// escolheu no diálogo. Fora da pasta do pacote de propósito: um segundo .txt
+/// ali, sem #MP3, apareceria no jogo como música quebrada.
+#[tauri::command]
+pub fn export_song_usdb(path: String, out_dir: String, mut song: Song, lang: String) -> Result<String, String> {
+    let target = PathBuf::from(&path);
+    if !target
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("txt"))
+    {
+        return Err(tr(&lang, "write_file")
+            .replace("{path}", &path)
+            .replace("{err}", ".txt"));
+    }
+    if song.creator.is_empty() || song.creator == "USKMaker" {
+        song.creator = format!("USKMaker v{}", env!("CARGO_PKG_VERSION"));
+    }
+    // pacote antigo sem #AUDIOURL: o link fica no log da geração
+    if song.audio_url.is_none() {
+        song.audio_url = read_source_url(Path::new(&out_dir));
+    }
+    std::fs::write(&target, song.to_usdb_txt()).map_err(|e| {
+        tr(&lang, "write_file")
+            .replace("{path}", &path)
+            .replace("{err}", &e.to_string())
+    })?;
+    Ok(path)
+}
+
 /// Apaga os arquivos auxiliares (não essenciais) da pasta de UMA música já
 /// finalizada: os intermediários `.json` (song_data.json / _job_status.json),
 /// os logs `.log` (pipeline_debug.log / _process_output.log) e a letra

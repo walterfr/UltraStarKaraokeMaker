@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { PitchDetector } from "pitchy";
 import {
   MIC_GAP_S,
@@ -2751,6 +2751,25 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     }
   }
 
+  async function handleExportUsdb() {
+    const s = songRef.current;
+    if (!s) return;
+    setStatusMsg(null);
+    setActionError(null);
+    try {
+      const name = `${s.artist} - ${s.title} [USDB].txt`.replace(/[<>:"/\\|?*]/g, "_");
+      const path = await saveDialog({
+        defaultPath: name,
+        filters: [{ name: "UltraStar", extensions: ["txt"] }],
+      });
+      if (!path) return;
+      await invoke<string>("export_song_usdb", { path, outDir, song: s, lang });
+      setStatusMsg(t("exportUsdbDone", { path }));
+    } catch (err) {
+      setActionError(typeof err === "string" ? err : t("revSaveError"));
+    }
+  }
+
   function handleChangeMusicalKey(newKey: string) {
     mutate((d) => {
       if (!d.tags || !/key:\s*[A-G]#?\s+(?:major|minor)/i.test(d.tags)) {
@@ -2994,6 +3013,14 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
             disabled={saving}
           >
             {t("exportMidiButton")}
+          </button>
+          <button
+            className="secondary"
+            title={t("exportUsdbHint")}
+            onClick={handleExportUsdb}
+            disabled={saving}
+          >
+            {t("exportUsdbButton")}
           </button>
           <button
             className="secondary"

@@ -186,6 +186,30 @@ pub async fn fetch_video_info(
     Ok(serde_json::from_str(stdout.trim()).unwrap_or_else(|_| serde_json::json!({})))
 }
 
+/// Legenda do vídeo do YouTube como .lrc (só a legenda, sem baixar o vídeo).
+/// Mesmo contrato do `fetch_video_info`: JSON vazio ou `{error}` na falha.
+#[tauri::command]
+pub async fn fetch_youtube_subs(
+    app: tauri::AppHandle,
+    url: String,
+    language: String,
+    lang: String,
+    yt_cookies_browser: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let (code_dir, python_exe) = resolve_sidecar(&app, &lang)?;
+    let mut cmd = Command::new(&python_exe);
+    cmd.arg(code_dir.join("fetch_youtube_subs.py")).arg(&url).arg(&language);
+    if let Some(b) = yt_cookies_browser.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
+        cmd.env(YT_COOKIES_ENV, b);
+    }
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let output = cmd.output().await.map_err(|e| e.to_string())?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    Ok(serde_json::from_str(stdout.trim()).unwrap_or_else(|_| serde_json::json!({})))
+}
+
 /// Mantém o yt-dlp em dia. Chamado ao abrir o app, em segundo plano.
 ///
 /// O yt-dlp envelhece rápido - o YouTube muda e o download quebra até sair

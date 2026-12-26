@@ -632,6 +632,40 @@ function App() {
     }
   }
 
+  // Legenda do vídeo como letra: mesmo destino da busca do LRCLIB e, como
+  // ela, NÃO aprovada (o pipeline segue desconfiando dos tempos).
+  async function applyYoutubeSubs() {
+    const url = youtubeUrl.trim();
+    if (!url) return;
+    if (lyricsText.trim()) {
+      const ok = await ask(t("lyricsOverwriteConfirm"), { title: "USKMaker" });
+      if (!ok) return;
+    }
+    setLyricsSearching(true);
+    setLyricsSearchMsg(null);
+    try {
+      const res = await invoke<{ lrc?: string; kind?: string; lang?: string; error?: string }>(
+        "fetch_youtube_subs",
+        { url, language, lang, ytCookiesBrowser: ytCookiesBrowser || null },
+      );
+      const plain = res?.lrc ? lrcToPlain(res.lrc) : "";
+      if (!plain) {
+        setLyricsSearchMsg({ kind: "warn", text: t(res?.error ? "fetchInfoFailed" : "ytSubsNone") });
+        return;
+      }
+      setLyricsText(plain);
+      setSyncedLyrics(res.lrc!);
+      setLyricsSearchMsg({
+        kind: res.kind === "manual" ? "ok" : "warn",
+        text: t(res.kind === "manual" ? "ytSubsManual" : "ytSubsAuto", { lang: res.lang ?? "" }),
+      });
+    } catch (err) {
+      setLyricsSearchMsg({ kind: "err", text: t("lyricsSearchError", { msg: String(err) }) });
+    } finally {
+      setLyricsSearching(false);
+    }
+  }
+
   // Aplica um .lrc colado à mão - mesmo destino (syncedLyrics/lyricsText) da
   // busca automática bem-sucedida, então o pipeline trata os dois caminhos
   // de forma idêntica (inclusive o guard de duração divergente).
@@ -1473,6 +1507,11 @@ function App() {
           <button className="mini-button" onClick={searchLyrics} disabled={isRunning || lyricsSearching}>
             {lyricsSearching ? <><span className="spinner" /> {t("searchingLyrics")}</> : t("searchLyrics")}
           </button>
+          {sourceMode === "youtube" && youtubeUrl.trim() && (
+            <button className="mini-button" title={t("ytSubsHint")} onClick={applyYoutubeSubs} disabled={isRunning || lyricsSearching}>
+              {t("ytSubsButton")}
+            </button>
+          )}
         </div>
         <textarea
           value={lyricsText}
