@@ -1283,6 +1283,7 @@ fn main() {
             package::load_song,
             package::save_song,
             package::export_song_midi,
+            package::export_song_usdb,
             cancel_pipeline,
             environment::check_environment,
             environment::torch_cuda_available,

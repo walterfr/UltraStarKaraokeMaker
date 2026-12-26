@@ -139,6 +139,40 @@ pub struct Song {
     pub source_txt: Option<String>,
 }
 
+/// Id de 11 caracteres de um link do YouTube (youtu.be/ID, watch?v=ID,
+/// shorts/ID, embed/ID, live/ID, com ou sem parâmetros extras). `None` para
+/// qualquer outra coisa.
+pub fn youtube_id(url: &str) -> Option<String> {
+    let rest = url.trim();
+    let rest = rest.split_once("://").map_or(rest, |(_, r)| r);
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let host = host.to_ascii_lowercase();
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+    let (path, query) = path.split_once('?').unwrap_or((path, ""));
+    let path = path.split('#').next().unwrap_or("");
+    let candidate = if host == "youtu.be" {
+        path.split('/').next()
+    } else if host == "youtube.com"
+        || host.ends_with(".youtube.com")
+        || host == "youtube-nocookie.com"
+    {
+        match path.split('/').collect::<Vec<_>>().as_slice() {
+            ["watch"] => query
+                .split(['&', '#'])
+                .find_map(|kv| kv.strip_prefix("v=")),
+            ["shorts" | "embed" | "live" | "v", id, ..] => Some(*id),
+            _ => None,
+        }
+    } else {
+        None
+    }?;
+    let ok = candidate.len() == 11
+        && candidate
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    ok.then(|| candidate.to_string())
+}
+
 fn default_version() -> String {
     "1.0.0".to_string()
 }
@@ -347,6 +381,50 @@ impl Song {
             }
         }
         out
+    }
+
+    /// Cópia do chart para enviar ao USDB (usdb.animux.de). Sai sem os headers
+    /// de arquivo local (#MP3, #AUDIO, #COVER, #BACKGROUND, #VOCALS,
+    /// #INSTRUMENTAL e o #VIDEO de arquivo) e sem os *URL: o USDB guarda as
+    /// fontes nas "meta tags" do #VIDEO, que o usdb_syncer lê
+    /// (`#VIDEO:v=<id>,a=<id>,co=<url>`, vírgula dentro do valor = `%2C`).
+    /// Fins de linha CRLF, como os .txt do site.
+    pub fn to_usdb_txt(&self) -> String {
+        let video_id = self.video_url.as_deref().and_then(youtube_id);
+        let audio_id = self.audio_url.as_deref().and_then(youtube_id);
+        let v = video_id.or(audio_id.clone());
+        let mut meta: Vec<String> = Vec::new();
+        // a= só quando o áudio veio de outro vídeo que não o clipe
+        if let Some(a) = audio_id.filter(|a| v.as_ref() != Some(a)) {
+            meta.push(format!("a={a}"));
+        }
+        if let Some(v) = &v {
+            meta.push(format!("v={v}"));
+        }
+        if let Some(co) = self.cover_url.as_deref().filter(|c| !c.is_empty()) {
+            meta.push(format!("co={}", co.replace(',', "%2C")));
+        }
+        let has_video = v.is_some();
+        let usdb = Song {
+            mp3_filename: String::new(),
+            cover_filename: None,
+            background_filename: None,
+            vocals_filename: None,
+            instrumental_filename: None,
+            audio_url: None,
+            video_url: None,
+            cover_url: None,
+            video_filename: (!meta.is_empty()).then(|| meta.join(",")),
+            // sem vídeo do YouTube o #VIDEOGAP não se refere a nada
+            video_gap: self.video_gap.filter(|_| has_video),
+            ..self.clone()
+        };
+        usdb.to_txt()
+            .lines()
+            .filter(|l| !l.starts_with("#MP3:") && !l.starts_with("#AUDIO:"))
+            .collect::<Vec<_>>()
+            .join("\r\n")
+            + "\r\n"
     }
 
     /// Grava o .txt em disco. Usa `\n` puro (LF), igual ao writer Python
