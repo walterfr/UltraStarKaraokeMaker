@@ -5103,7 +5103,7 @@ dependencies = [
 
 [[package]]
 name = "uskmaker"
-version = "2.15.2"
+version = "2.16.0"
 dependencies = [
  "midir",
  "serde",
