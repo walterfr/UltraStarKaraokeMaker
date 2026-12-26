@@ -58,10 +58,11 @@ if __name__ == "__main__":
     sys.exit(1 if failed else 0)
 
 
-def test_english_uses_english_hyphenation():
-    # pt_BR split English words into extra notes ("lo-ve"); en_US doesn't
+def test_english_uses_learned_split():
+    # pt_BR partia "lo-ve"; a divisão aprendida dos charts (tunestudio) não, e
+    # canta "different" em 2 sílabas como os charters (eval/syllable_sweep.py)
     assert split_word_syllables("love", "en") == ["love"]
-    assert split_word_syllables("different", "en") == ["dif", "fer", "ent"]
+    assert split_word_syllables("different", "en") == ["diffe", "rent"]
 
 
 def test_english_sung_contractions_keep_punctuation():
@@ -84,9 +85,23 @@ def test_english_two_syllable_words_missed_by_tex_hyphenation():
 
 
 def test_english_colloquial_g_drop_in_words_split_cleanly():
-    assert split_word_syllables("Lookin'", "en") == ["Look", "in'"]
-    assert split_word_syllables("wonderin'", "en") == ["won", "der", "in'"]
-    assert split_word_syllables("Thinkin'", "en") == ["Think", "in'"]
+    # "Look-in'" (regra antiga) acertava 850/3109 dessas palavras nos charts;
+    # a divisão aprendida ("Loo-kin'") acerta 2667/3109
+    assert split_word_syllables("Lookin'", "en") == ["Loo", "kin'"]
+    assert split_word_syllables("wonderin'", "en") == ["won", "de", "rin'"]
+
+
+def test_learned_split_languages_keep_punctuation_and_letters():
+    assert split_word_syllables("coração,", "pt") == ["co", "ra", "ção,"]
+    assert split_word_syllables("impossível...", "pt") == ["im", "pos", "sí", "vel..."]
+    for word, lang in [("¿mañana?", "es"), ("l'amore", "it"), ("Schmetterling!", "de")]:
+        syls = split_word_syllables(word, lang)
+        assert "".join(syls) == word and len(syls) >= 2
+
+
+def test_unmeasured_language_stays_on_pyphen():
+    from pipeline import syllabify
+    assert "sv" not in syllabify.TABLE_LANGS
 
 def test_japanese_kana_splits_into_moras():
     assert split_word_syllables("どこまでも", "ja") == ["ど", "こ", "ま", "で", "も"]

@@ -14,6 +14,8 @@ Casos que vão exigir ajuste manual futuro (Fase 4 - tela de revisão):
 
 from __future__ import annotations
 
+from . import syllable_tables
+
 _dic: pyphen.Pyphen | None = None
 
 # Dicionário por idioma da música (código do Whisper). Antes TODO idioma usava
@@ -26,11 +28,29 @@ _dic: pyphen.Pyphen | None = None
 # left/right = menor pedaço permitido na borda da palavra. Em inglês, 1 letra
 # ("a-way") parte palavra demais no resto (same count 0,833); em sueco 1 na
 # esquerda foi o melhor. Idioma sem entrada aqui segue no pt_BR, como antes.
+# O inglês hoje vai pelas TABLE_LANGS (abaixo); a entrada "en" fica só como
+# linha de base do `eval/syllable_sweep.py`. As exceções `_EN_SPLITS` e o
+# g-dropping ("Lookin'" -> "Look-in'") saíram junto: nos charts as palavras
+# de `_EN_SPLITS` empatam (6001/6698) e as "-in'" acertam 850/3109 -> 2667/3109.
 _LANG_DICTS = {
     "en": ("en_US", 2, 2),
     "sv": ("sv", 1, 2),
 }
 _dic_cache: dict[str, pyphen.Pyphen] = {}
+
+# Idiomas que usam a divisão aprendida de charts humanos do USDB (tabelas MIT do
+# byzeni/tunestudio, `syllable_tables.py`) no lugar do pyphen. MEDIDO (26/12/2026,
+# `eval/syllable_sweep.py`, gold `K:\Ultrastar Songs`) em palavras de 2+ sílabas
+# FORA da tabela de palavras deles (a tabela pode ter vindo dos mesmos charts):
+# divisão idêntica ao chart, pyphen -> tunestudio (n palavras):
+#   inglês   0,425 -> 0,701 (66293)    português 0,805 -> 0,900 (2588)
+#   espanhol 0,701 -> 0,943 (1764)     alemão    0,586 -> 0,938 (307)
+#   italiano 0,643 -> 0,832 (291)      francês   0,481 -> 0,658 (158)
+#   japonês (romaji) 0,282 -> 0,776 (277)
+# Palavras de 1 sílaba que ficam inteiras: iguais ou melhores, exceto pt
+# 0,961 -> 0,953 (3353) e ja 0,984 -> 0,936 (125). Só entram idiomas medidos
+# (os outros das tabelas têm < 20 palavras na gold: seguem no pyphen).
+TABLE_LANGS: frozenset[str] = frozenset({"en", "pt", "es", "de", "it", "fr", "ja"})
 
 _SMALL_KANA = frozenset("ぁぃぅぇぉゃゅょゎァィゥェォャュョヮヵヶっッー")
 
@@ -45,44 +65,6 @@ def is_cjk_char(c: str) -> bool:
         or (0x3400 <= cp <= 0x4DBF)
         or (0xF900 <= cp <= 0xFAFF)
     )
-
-# Contrações faladas e palavras comuns de 2 sílabas que o dicionário tipográfico
-# en_US (TeX) não separa por estética de impressão (prefixos de 1 vogal como
-# "a-round", "o-ver", "e-ven", além de "to-night" e "clo-ver"), mas que no canto
-# têm 2 sílabas claras em notas diferentes.
-_EN_SPLITS = {
-    "gonna": 3,
-    "wanna": 3,
-    "gotta": 3,
-    "around": 1,
-    "away": 1,
-    "again": 1,
-    "alone": 1,
-    "alive": 1,
-    "about": 1,
-    "above": 1,
-    "across": 1,
-    "afraid": 1,
-    "ahead": 1,
-    "apart": 1,
-    "asleep": 1,
-    "awake": 1,
-    "along": 1,
-    "among": 1,
-    "aside": 1,
-    "aware": 1,
-    "awhile": 1,
-    "ago": 1,
-    "over": 1,
-    "open": 1,
-    "even": 1,
-    "evil": 1,
-    "enough": 1,
-    "tonight": 2,
-    "today": 2,
-    "clover": 3,
-}
-
 
 def _dictionary(language: str | None) -> pyphen.Pyphen:
     import pyphen
@@ -127,6 +109,12 @@ def split_word_syllables(word: str, language: str | None = None) -> list[str]:
         # não tem conteúdo cantável, não deve virar sílaba/nota própria.
         return []
 
+    lang_low = (language or "").lower()
+    if lang_low in TABLE_LANGS and not any(is_cjk_char(c) for c in core):
+        # a palavra inteira: a tabela tem chave com apóstrofo ("lookin'") e a
+        # divisão já devolve a pontuação nas sílabas das pontas
+        return syllable_tables.syllabify(word.strip(), syllable_tables.LANG_NAMES[lang_low])
+
     if any(not c.isalnum() for c in core):
         # pontuação NO MEIO da palavra (ex.: contração "It's") - a
         # hifenização do pyphen (dicionário pt_BR) não sabe lidar com isso e
@@ -149,28 +137,8 @@ def split_word_syllables(word: str, language: str | None = None) -> list[str]:
             syls[-1] = syls[-1] + trailing_punct
             return syls
 
-    lang_low = (language or "").lower()
-    cut = _EN_SPLITS.get(core.lower()) if lang_low == "en" else None
-    if cut:
-        syllables = [core[:cut], core[cut:]]
-    elif (
-        lang_low == "en"
-        and trailing_punct.startswith(("'", "’"))
-        and len(core) >= 4
-        and core.lower().endswith("in")
-    ):
-        # G-dropping coloquial em inglês ("Lookin'", "wonderin'", "Thinkin'"):
-        # sem o "g" final o pyphen en_US não reconhece o sufixo "-ing" e deixa
-        # "Lookin" inteiro ou junta "derin" numa sílaba só. Hifenizar com "g"
-        # provisório recupera a mesma divisão de "Looking" / "wondering".
-        g_char = "G" if core[-1].isupper() else "g"
-        hyphenated = _dictionary(language).inserted(core + g_char)
-        syllables = hyphenated.split("-")
-        syllables[-1] = syllables[-1][:-1]
-        syllables = [s for s in syllables if s]
-    else:
-        hyphenated = _dictionary(language).inserted(core)  # ex.: "ca-ro-lin-da"
-        syllables = hyphenated.split("-")
+    hyphenated = _dictionary(language).inserted(core)  # ex.: "ca-ro-lin-da"
+    syllables = hyphenated.split("-")
 
     syllables[0] = leading_punct + syllables[0]
     syllables[-1] = syllables[-1] + trailing_punct

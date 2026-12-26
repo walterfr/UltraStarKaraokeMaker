@@ -36,6 +36,7 @@
       "../python-sidecar/verify_setup.py",
       "../python-sidecar/requirements.txt",
       "../python-sidecar/pipeline/*.py",
+      "../python-sidecar/pipeline/data/tunestudio/*",
       "../scripts/setup-sidecar.ps1",
       "../scripts/setup-sidecar.sh"
     ]
