@@ -54,6 +54,7 @@ _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parents[0]))  # python-sidecar root, for `pipeline`
 sys.path.insert(0, str(_HERE))             # eval dir, for sibling usdx_parse
 
+import note_metrics  # noqa: E402
 import usdx_parse  # noqa: E402
 
 
@@ -574,8 +575,41 @@ def _cached_stems(mp3: str, cache: Path, device: str,
 
 
 def _timings_to_dicts(timings) -> list[dict]:
+    # line_end/syllable_starts: o build_song (notas, J3) precisa deles; caches
+    # antigos não têm (ver hyp_notes)
     return [{"text": t.word, "start": t.start, "end": t.end,
-             "source": t.source, "score": t.score} for t in timings]
+             "source": t.source, "score": t.score,
+             "line_end": t.is_line_end, "syllable_starts": t.syllable_starts} for t in timings]
+
+
+def hyp_notes(words: list[dict], gwords: list[dict], vocals: Path, grid, language: str) -> list[tuple]:
+    """Notas que o app geraria (pipeline.build_song) a partir das palavras
+    alinhadas, em segundos, no formato de note_metrics. Pitch SwiftF0 na CPU.
+
+    Cache antigo (sem `line_end`/`syllable_starts`): o fim de linha vem do gold
+    quando as palavras são as do gold, uma a uma (a letra do harness é a do
+    gold), e as sílabas são divididas por energia/pitch em vez do início
+    medido pelo CTC. ponytail: aproximação do app nesse caso; caches novos
+    guardam os dois campos."""
+    from pipeline.align import SOURCE_INTERPOLATED, WordTiming
+    from pipeline.build_song import build_song
+
+    same = len(words) == len(gwords)
+    timings = []
+    for i, w in enumerate(words):
+        line_end = w.get("line_end")
+        if line_end is None:
+            line_end = same and (i == len(gwords) - 1
+                                 or gwords[i + 1]["line_index"] != gwords[i]["line_index"])
+        timings.append(WordTiming(word=w["text"], start=w["start"], end=w["end"],
+                                  score=w.get("score") or 0.0, is_line_end=bool(line_end),
+                                  anchored=w.get("source") != SOURCE_INTERPOLATED,
+                                  source=w.get("source") or SOURCE_INTERPOLATED,
+                                  syllable_starts=w.get("syllable_starts")))
+    song = build_song("", "", "", timings, vocals, grid, language=language)
+    sec = lambda b: song.gap_ms / 1000.0 + b * 15.0 / song.bpm  # noqa: E731
+    return [(sec(n.start_beat), sec(n.start_beat + n.duration_beats), n.pitch, n.text,
+             usdx_parse.CHAR_TO_KIND.get(n.note_type, "normal")) for n in song.notes]
 
 
 def _whisper_kwargs(device: str) -> dict:
@@ -837,9 +871,10 @@ def _run_song(song: dict, run_dir: str, slug: str, device: str, aligner: str = "
 
     try:
         from pipeline.beatgrid import detect_bpm
-        bpm_est = detect_bpm(instrumental).bpm
+        grid = detect_bpm(instrumental)
+        bpm_est = grid.bpm
     except Exception:  # noqa: BLE001 - informational metric
-        bpm_est = None
+        grid = bpm_est = None
 
     span = gwords[-1]["end"] - gwords[0]["start"]
     hyp = align_res["words"]
@@ -847,6 +882,13 @@ def _run_song(song: dict, run_dir: str, slug: str, device: str, aligner: str = "
     offset_problem = offset_data_mismatch(gwords, hyp, pairs)
     if offset_problem:
         raise UnmeasurableSong(offset_problem)
+    note_res = None
+    if grid is not None:
+        try:
+            note_res = note_metrics.note_scores(hyp_notes(hyp, gwords, vocals, grid, language),
+                                                note_metrics.chart_notes(chart))
+        except Exception as e:  # noqa: BLE001 - informational metric
+            log(f"       notas (J3) falharam: {e!r}")
     return {
         "song": song["name"],
         "lang_group": song.get("lang_group"),
@@ -858,16 +900,33 @@ def _run_song(song: dict, run_dir: str, slug: str, device: str, aligner: str = "
                   **timing_stats(gwords, hyp, pairs)},
         "pitch": pitch_metrics(notes, times, hz, voicing),
         "bpm": bpm_metric(bpm_est, chart.bpm),
+        "notes": note_res,
     }
 
 
 def run_song(song: dict, run_dir: str, device: str, aligner: str = "ctc",
              separator: str = "demucs", roformer_model: str | None = None,
              lrc: str | None = None, lrc_jitter: float = 0.0, results: str = "results",
-             verify: bool = False, lrc_mode: str | None = None) -> None:
+             verify: bool = False, lrc_mode: str | None = None, rescore_notes: bool = False) -> None:
     slug = slugify(song["name"])
     rj = os.path.join(run_dir, results, f"{slug}.json")
     ej = os.path.join(run_dir, results, f"{slug}.error.json")
+    if rescore_notes:
+        # J3 offline: refaz só o bloco "notes" de um resultado pronto, com tudo
+        # do cache (stems, alinhamento, pitch); o resto do JSON fica como está
+        if not os.path.exists(rj):
+            return
+        with open(rj, encoding="utf-8") as f:
+            old = json.load(f)
+        if old.get("notes") is None:
+            log(f"[note] {song['name']}")
+            res = _run_song(song, run_dir, slug, device, aligner=aligner,
+                            separator=separator, roformer_model=roformer_model,
+                            lrc=lrc, lrc_jitter=lrc_jitter, verify=verify, lrc_mode=lrc_mode)
+            old["notes"] = res["notes"]
+            with open(rj, "w", encoding="utf-8") as f:
+                json.dump(old, f, ensure_ascii=False, indent=1, default=float)
+        return
     if os.path.exists(rj) or os.path.exists(ej):
         log(f"[skip] {song['name']} (already done)")
         return
@@ -1007,7 +1066,13 @@ FLAT_FIELDS = ["song", "lang_group", "wpm", "n_gold_words",
                "bpm_est", "bpm_mult", "bpm_dev", "error",
                # True = a música foi pulada por problema de DADO (chart
                # romanizado, áudio de outra versão), não por erro do pipeline.
-               "unmeasurable"]
+               "unmeasurable",
+               # J3 (eval/note_metrics.py): a nota gerada está certa?
+               *[f"note_{k}" for k in ("n_hyp", "n_gold", "syllable_f1", "onset_f1", "note_f1",
+                                       "note_f1_abs", "note_f1_off", "frame_f1", "pitch_exact",
+                                       "pitch_exact_abs")]]
+
+NOTE_METRICS = ["syllable_f1", "note_f1", "note_f1_off", "frame_f1", "pitch_exact"]
 
 KEY_METRICS = ["within_1s", "onset_med_ms", "interp_frac",
                "pitch_within_2st", "pitch_within_2st_mod12", "pitch_corr", "bpm_dev"]
@@ -1032,6 +1097,7 @@ def _flat(r: dict) -> dict:
         "pitch_within_2st_mod12": pi.get("within_2st_mod12"),
         "pitch_corr": pi.get("contour_corr"),
         "bpm_est": bp.get("est"), "bpm_mult": bp.get("mult"), "bpm_dev": bp.get("dev"),
+        **{f"note_{k}": v for k, v in (r.get("notes") or {}).items()},
     }
 
 
@@ -1090,6 +1156,12 @@ def aggregate(sample: list[dict], run_dir: str, results: str = "results") -> Non
         rs = [r for r in ok if r["lang_group"] == lg]
         if rs:
             med_line(rs, f"lang={lg} (n={len(rs)})")
+    if any(r.get("note_syllable_f1") is not None for r in ok):
+        print("\n  notas (J3), média / mediana (n):")
+        for k in NOTE_METRICS:
+            vals = [r[f"note_{k}"] for r in ok if r.get(f"note_{k}") is not None]
+            if vals:
+                print(f"    {k:14s} {statistics.mean(vals):.3f} / {statistics.median(vals):.3f} ({len(vals)})")
     rescued = [r for r in ok if r.get("rescue_tried")]
     if rescued:
         won = sum(1 for r in rescued if r.get("rescue_won"))
@@ -1140,6 +1212,10 @@ def main() -> int:
                     help="(só com --lrc) como o .lrc restringe o CTC (ctc_align.LRC_MODE, item C3): "
                          "hard = partição dura, soft = âncoras com folga. Grava em results-...-<modo>/")
     ap.add_argument("--aggregate-only", action="store_true")
+    ap.add_argument("--rescore-notes", action="store_true",
+                    help="(J3) só acrescenta as métricas por nota aos resultados já gravados, "
+                         "com stems/alinhamento/pitch do cache. Usar com --device cpu: o que "
+                         "faltar no cache seria refeito")
     # Separador da Etapa 2 (AGENTS.md, G2). Cada separador/modelo grava numa
     # pasta própria: os stems ficam em cache por música e não podem misturar.
     ap.add_argument("--separator", choices=("demucs", "roformer"), default="demucs")
@@ -1211,7 +1287,8 @@ def main() -> int:
             run_song(song, run_dir, args.device, aligner=args.aligner,
                      separator=args.separator, roformer_model=args.roformer_model,
                      lrc=args.lrc, lrc_jitter=args.lrc_jitter, results=results,
-                     verify=args.verify_alignment, lrc_mode=args.lrc_mode)
+                     verify=args.verify_alignment, lrc_mode=args.lrc_mode,
+                     rescore_notes=args.rescore_notes)
 
     aggregate(sample, run_dir, results)
     return 0
