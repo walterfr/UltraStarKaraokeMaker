@@ -2,7 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { PitchDetector } from "pitchy";
-import { MIC_GAP_S, pushMicSample, type MicSample } from "./micPitch";
+import {
+  MIC_GAP_S,
+  MIC_LATENCY_MAX_MS,
+  measureMicLatencyMs,
+  micHit,
+  micHitRate,
+  micNoteAt,
+  pushMicSample,
+  type MicDifficulty,
+  type MicSample,
+} from "./micPitch";
 import {
   HeldKeys,
   KeySynth,
@@ -87,6 +97,9 @@ import {
   CLICK_VOLUME_KEY,
   readStoredVolume,
   storeVolume,
+  MIC_DIFFICULTY_KEY,
+  MIC_LATENCY_KEY,
+  readStoredNumber,
 } from "./reviewPrefs";
 import VolumeControl from "./VolumeControl";
 import VerseList from "./VerseList";
@@ -217,6 +230,14 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   const micAnalyserRef = useRef<AnalyserNode | null>(null);
   const micDetectorRef = useRef<PitchDetector<Float32Array> | null>(null);
   const micTrailRef = useRef<MicSample[]>([]);
+  // dificuldade e atraso do microfone ficam salvos (reviewPrefs)
+  const [micDifficulty, setMicDifficulty] = useState(() => readStoredNumber(MIC_DIFFICULTY_KEY, 1, 0, 2) as MicDifficulty);
+  const micDifficultyRef = useRef(micDifficulty);
+  micDifficultyRef.current = micDifficulty;
+  const [micLatencyMs, setMicLatencyMs] = useState(() => readStoredNumber(MIC_LATENCY_KEY, 0, 0, MIC_LATENCY_MAX_MS));
+  const micLatencyRef = useRef(micLatencyMs);
+  micLatencyRef.current = micLatencyMs;
+  const [micCalibrating, setMicCalibrating] = useState(false);
   // WebView sem getUserMedia (ex.: webkit2gtk no Linux, que nega mídia por
   // padrão): o botão some em vez de falhar ao clicar.
   const micSupported = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
@@ -639,6 +660,27 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     }
   }, [micEnabled, t]);
 
+  const changeMicLatency = useCallback((ms: number) => {
+    const v = Math.min(MIC_LATENCY_MAX_MS, Math.max(0, Math.round(ms) || 0));
+    setMicLatencyMs(v);
+    storeVolume(MIC_LATENCY_KEY, v);
+  }, []);
+
+  const calibrateMic = useCallback(async () => {
+    const ctx = pianoAudioRef.current;
+    const analyser = micAnalyserRef.current;
+    if (!ctx || !analyser || micCalibrating) return;
+    setMicCalibrating(true);
+    setMicError(null);
+    try {
+      const ms = await measureMicLatencyMs(ctx, analyser);
+      if (ms === null) setMicError(t("micCalibrateFailed"));
+      else changeMicLatency(ms);
+    } finally {
+      setMicCalibrating(false);
+    }
+  }, [micCalibrating, changeMicLatency, t]);
+
   // ------------------------------------------------------------- desenho
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -987,17 +1029,24 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
 
     // --- rastro do sing-along (mic), por cima das notas ---
     if (micEnabledRef.current && micTrailRef.current.length > 1) {
-      ctx.strokeStyle = "#ff3fa4";
+      // rosa = fora da nota, branco = acertou na dificuldade escolhida
       ctx.lineWidth = 2;
-      ctx.beginPath();
-      micTrailRef.current.forEach((sample, i, arr) => {
-        const mx = xOf(sample.t);
-        const my = yOfPitch(sample.pitch);
+      const arr = micTrailRef.current;
+      for (let i = 1; i < arr.length; i++) {
         // pausa na voz = traçado interrompido, não uma reta entre duas notas
-        if (i === 0 || sample.t - arr[i - 1].t > MIC_GAP_S) ctx.moveTo(mx, my);
-        else ctx.lineTo(mx, my);
-      });
-      ctx.stroke();
+        if (arr[i].t - arr[i - 1].t > MIC_GAP_S) continue;
+        ctx.strokeStyle = arr[i].hit ? "#ffffff" : "#ff3fa4";
+        ctx.beginPath();
+        ctx.moveTo(xOf(arr[i - 1].t), yOfPitch(arr[i - 1].pitch));
+        ctx.lineTo(xOf(arr[i].t), yOfPitch(arr[i].pitch));
+        ctx.stroke();
+      }
+      const rate = micHitRate(arr);
+      if (rate !== null) {
+        ctx.fillStyle = "#ff3fa4";
+        ctx.font = "bold 13px system-ui";
+        ctx.fillText(`🎤 ${Math.round(rate * 100)}%`, 36, laneTop + 12);
+      }
     }
 
     // --- âncoras manuais (C6): linha tracejada verde no tempo marcado ---
@@ -1385,7 +1434,15 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
           const buffer = new Float32Array(analyser.fftSize);
           analyser.getFloatTimeDomainData(buffer);
           const [hz, clarity] = detector.findPitch(buffer, analyser.context.sampleRate);
-          pushMicSample(micTrailRef.current, hz, clarity, audio.currentTime);
+          const trail = micTrailRef.current;
+          const last = trail[trail.length - 1];
+          // atraso calibrado: a voz cantada em T chega ao microfone depois
+          pushMicSample(trail, hz, clarity, audio.currentTime - micLatencyRef.current / 1000);
+          const added = trail[trail.length - 1];
+          if (added && added !== last && songRef.current) {
+            const note = micNoteAt(songRef.current, added.t, visibleSingerRef.current);
+            if (note) added.hit = micHit(added.pitch, note.pitch, micDifficultyRef.current);
+          }
         }
         const s = songRef.current;
         // Melodia MIDI (Synth): se ativado e tocando, toca a nota da melodia em tempo real
@@ -2993,6 +3050,38 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
           >
             {t("micToggleLabel")}
           </button>
+        )}
+        {micEnabled && (
+          <>
+            <select
+              value={micDifficulty}
+              title={t("micDifficultyTitle")}
+              onChange={(e) => {
+                const d = Number(e.target.value) as MicDifficulty;
+                setMicDifficulty(d);
+                storeVolume(MIC_DIFFICULTY_KEY, d);
+              }}
+            >
+              <option value={0}>{t("micDifficultyEasy")}</option>
+              <option value={1}>{t("micDifficultyMedium")}</option>
+              <option value={2}>{t("micDifficultyHard")}</option>
+            </select>
+            <label className="inline-label" title={t("micLatencyTitle")}>
+              {t("micLatencyLabel")}
+              <input
+                type="number"
+                className="gap-input"
+                min={0}
+                max={MIC_LATENCY_MAX_MS}
+                step={5}
+                value={micLatencyMs}
+                onChange={(e) => changeMicLatency(Number(e.target.value))}
+              />
+            </label>
+            <button onClick={() => void calibrateMic()} disabled={micCalibrating} title={t("micCalibrateHint")}>
+              {micCalibrating ? t("micCalibrating") : t("micCalibrate")}
+            </button>
+          </>
         )}
         <button
           className={synthEnabled ? "synth-on" : undefined}
