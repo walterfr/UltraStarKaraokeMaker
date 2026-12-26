@@ -19,9 +19,16 @@ export function storeMidiAuto(on: boolean): void {
 }
 export const CLICK_VOLUME_KEY = "uskmaker-review-click-volume";
 export function readStoredVolume(key: string, fallback: number): number {
+  return readStoredNumber(key, fallback, 0, 100);
+}
+// Sing-along: dificuldade (0 Fácil, 1 Médio, 2 Difícil) e atraso do microfone (ms).
+// Gravados com storeVolume (só escreve o número).
+export const MIC_DIFFICULTY_KEY = "uskmaker-review-mic-difficulty";
+export const MIC_LATENCY_KEY = "uskmaker-review-mic-latency-ms";
+export function readStoredNumber(key: string, fallback: number, min: number, max: number): number {
   try {
     const v = Number(localStorage.getItem(key));
-    return localStorage.getItem(key) !== null && isFinite(v) ? Math.min(100, Math.max(0, v)) : fallback;
+    return localStorage.getItem(key) !== null && isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
   } catch {
     return fallback;
   }
