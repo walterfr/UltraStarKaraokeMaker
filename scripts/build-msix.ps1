@@ -45,6 +45,8 @@ New-Item -ItemType Directory -Force -Path $scriptsDir | Out-Null
 Copy-Item "$root\python-sidecar\*.py" -Destination $sidecarDir
 Copy-Item "$root\python-sidecar\requirements.txt" -Destination $sidecarDir
 Copy-Item "$root\python-sidecar\pipeline\*.py" -Destination $pipelineDir
+New-Item -ItemType Directory -Force -Path "$pipelineDir\data\tunestudio" | Out-Null
+Copy-Item "$root\python-sidecar\pipeline\data\tunestudio\*" -Destination "$pipelineDir\data\tunestudio"
 Copy-Item "$root\scripts\setup-sidecar.ps1" -Destination $scriptsDir
 Copy-Item "$root\scripts\setup-sidecar.sh" -Destination $scriptsDir
 
