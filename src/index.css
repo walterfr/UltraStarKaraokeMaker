@@ -1777,3 +1777,7 @@ body { overflow: hidden; }
   margin: 4px 0;
   padding-left: 18px;
 }
+
+.suspect-index .link-button {
+  text-align: left;
+}

@@ -202,6 +202,7 @@ function App() {
     ytCookiesBrowser !== "",
   ].filter(Boolean).length;
   const [reviewDir, setReviewDir] = useState<string | null>(null);
+  const [reviewAtS, setReviewAtS] = useState<number | undefined>(undefined);
   const [analysis, setAnalysis] = useState<(PackageAnalysis & { dir: string }) | null>(null);
   const [librarySongs, setLibrarySongs] = useState<LibrarySongItem[] | null>(null);
   const [libraryFilter, setLibraryFilter] = useState("");
@@ -1313,7 +1314,8 @@ function App() {
     return (
       <ReviewScreen
         outDir={reviewDir}
-        onClose={() => setReviewDir(null)}
+        initialTimeS={reviewAtS}
+        onClose={() => { setReviewDir(null); setReviewAtS(undefined); }}
         onSendToForm={(d) => {
           // Volta ao formulário já preenchido: nome, e o link quando ele pôde
           // ser recuperado do log. A letra é LIMPA de propósito - o passo
@@ -1333,6 +1335,7 @@ function App() {
             text: d.sourceUrl ? t("revToFormDone") : t("revToFormDoneNoUrl"),
           });
           setReviewDir(null);
+          setReviewAtS(undefined);
         }}
       />
     );
@@ -1907,7 +1910,7 @@ function App() {
       )}
 
       {(isRunning || (currentStep > 0 && !result)) && (
-        <StepsCard currentStep={currentStep} isRunning={isRunning} time={`${minutes}:${seconds}`} />
+        <StepsCard currentStep={currentStep} isRunning={isRunning} time={`${minutes}:${seconds}`} noGpu={env !== null && (!env.gpuName || cudaOk === false)} />
       )}
 
       {cancelled && <div className="info-box">{t("cancelledInfo")}</div>}
@@ -1931,7 +1934,7 @@ function App() {
       )}
 
       {result && (
-        <ResultSummary result={result} />
+        <ResultSummary result={result} onOpenLine={(s) => { setReviewAtS(s); setReviewDir(result.outDir); }} />
       )}
       {result && (
         <div className="card next-card">

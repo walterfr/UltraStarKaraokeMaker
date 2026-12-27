@@ -6,9 +6,17 @@ import type { PipelineResult } from "./types";
 // Quantas linhas suspeitas o resumo do fim da geração lista (o resto fica na Revisão).
 const SUSPECT_INDEX_MAX = 8;
 
+const fileName = (path: string) => path.split(/[\\/]/).pop();
+
 // Resumo do pacote gerado: capa, notas medidas/estimadas, avisos de
 // sincronia e índice das linhas suspeitas.
-export default function ResultSummary({ result }: { result: PipelineResult }) {
+export default function ResultSummary({
+  result,
+  onOpenLine,
+}: {
+  result: PipelineResult;
+  onOpenLine: (startS: number) => void;
+}) {
   const { t } = useI18n();
   return (
     <div className="result-box rich">
@@ -83,7 +91,9 @@ export default function ResultSummary({ result }: { result: PipelineResult }) {
             <ul className="suspect-index">
               {result.suspectLines.slice(0, SUSPECT_INDEX_MAX).map((l) => (
                 <li key={l.startS}>
-                  {Math.floor(l.startS / 60)}:{String(Math.floor(l.startS % 60)).padStart(2, "0")} — {l.text}
+                  <button type="button" className="link-button" onClick={() => onOpenLine(l.startS)} title={t("resultOpenLine")}>
+                    {Math.floor(l.startS / 60)}:{String(Math.floor(l.startS % 60)).padStart(2, "0")} — {l.text}
+                  </button>
                 </li>
               ))}
             </ul>
@@ -92,8 +102,8 @@ export default function ResultSummary({ result }: { result: PipelineResult }) {
           </div>
         )}
         <p className="result-paths">
-          <span className="path-line" title={result.txtPath}>{result.txtPath}</span>
-          <span className="path-line" title={result.audioPath}>{result.audioPath}</span>
+          <span className="path-line" title={result.txtPath}>{t("resultPathChart")}: {fileName(result.txtPath)}</span>
+          <span className="path-line" title={result.audioPath}>{t("resultPathAudio")}: {fileName(result.audioPath)}</span>
         </p>
       </div>
     </div>

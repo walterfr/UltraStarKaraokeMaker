@@ -14,7 +14,7 @@ export default function AboutDialog({
   onCopyPix: () => void;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -42,6 +42,16 @@ export default function AboutDialog({
           <a href="https://www.instagram.com/prof.walterfr" target="_blank" rel="noreferrer">
             @prof.walterfr
           </a>
+          {" · "}
+          <a href="https://github.com/walterfr/UltraStarKaraokeMaker/issues" target="_blank" rel="noreferrer">
+            {t("aboutReport")}
+          </a>
+        </p>
+        <p className="about-support">
+          {t("aboutLicense")}{" "}
+          <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noreferrer">
+            CC-BY-NC 4.0
+          </a>
         </p>
         <p className="about-support">
           {t("aboutSupport")}{" "}
@@ -56,10 +66,14 @@ export default function AboutDialog({
           <a href="https://buymeacoffee.com/walterfr" target="_blank" rel="noreferrer">
             Buy Me a Coffee
           </a>
-          {" · "}
-          <button className="link-button" onClick={onCopyPix}>
-            {pixCopied ? t("aboutPixCopied") : t("aboutPixCopy")}
-          </button>
+          {lang !== "en" && (
+            <>
+              {" · "}
+              <button className="link-button" onClick={onCopyPix}>
+                {pixCopied ? t("aboutPixCopied") : t("aboutPixCopy")}
+              </button>
+            </>
+          )}
         </p>
         <button className="secondary" onClick={onClose}>
           {t("aboutClose")}
