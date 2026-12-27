@@ -4,7 +4,9 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
-## [Não lançado]
+## [2.17.0] - 2026-12-27
+
+Interface revista a partir da avaliação de um usuário novo: opções agrupadas, ajuda e rótulos acessíveis, Revisão aberta na linha suspeita e GAP pela 1ª nota cantada.
 
 ### Adicionado
 
