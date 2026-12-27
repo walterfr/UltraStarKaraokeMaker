@@ -133,30 +133,41 @@ npm run tauri dev
 
 ## Uso
 
-1. Escolha a fonte: link do YouTube ou arquivo de áudio local. No modo arquivo local, você pode opcionalmente baixar um videoclipe do YouTube **só para o fundo** (`#VIDEO`) — o áudio do pacote continua sendo o seu arquivo (útil para coleções ripadas de CD, com qualidade melhor que a do YouTube). Informe o link do clipe ou deixe em branco para busca automática por artista + título; se nenhum vídeo for encontrado, o pacote sai só com a capa. Se o arquivo local já for um **vídeo** (mp4, mkv, webm, mov), ele mesmo vira o `#VIDEO` do pacote, copiado como está, e nada é baixado (mp3/m4a/flac com capa embutida continuam sendo só áudio).
-2. Preencha **título, artista e idioma** (o app confere a letra offline e avisa se o texto parecer de outro idioma, com botão para trocar com 1 clique; no modo arquivo local, título e artista são **pré-preenchidos automaticamente a partir das tags do arquivo** — só os campos que você ainda não digitou; confira antes de gerar). O BPM é opcional (detectado automaticamente se em branco; a detecção corrige o erro comum de "meio/dobro" do andamento).
-3. Cole a letra — **uma linha por frase cantada**. Repita refrões por extenso, tantas vezes quantas forem cantados (não use "(2x)"); caso contrário, as repetições ficam sem notas. Ou clique em **Buscar letra (LRCLIB)** para preencher automaticamente pelo título + artista informados acima (banco aberto e gratuito); quando há versão sincronizada, os tempos das linhas ainda ajudam o alinhamento.
-   - **Dueto:** marque **Dueto (duas vozes)** e, na letra, comece as linhas de cada cantor com uma tag — `P1:`, `P2:` ou `P1&P2:` (quando cantam juntos). Uma linha sem tag continua com o cantor da anterior. O pacote sai no formato de dueto da comunidade: headers `#P1`/`#P2` (nomes derivados do artista, ex.: "Elton John & Kiki Dee") e corpo em dois blocos `P1`/`P2`.
-4. Ajuste as opções desejadas:
-   - **Formato de áudio:** escolha entre **OGG** (padrão) e **MP3**.
-   - **Resolução de vídeo:** limite o vídeo baixado (padrão **1080p** para evitar arquivos desnecessariamente pesados).
-   - **Manter as vozes de apoio:** isola apenas o vocal principal e preserva coros e harmonias no áudio instrumental (requer opção *Backtrack* ativa).
-   - **A entrada já é só a voz:** para a cappella ou faixa de voz exportada de um projeto, pula a separação da voz (`--skip-separation` na CLI). Vale só para a música atual; o instrumental vira silêncio, então backtrack, backing vocals e faixas separadas são ignorados.
-   - **Cookies do YouTube:** para vídeos restritos que exigem login ("Sign in to confirm you're not a bot"), ative a opção e aponte o navegador em que você está logado.
-5. Escolha a pasta de saída e gere — o pacote é criado numa subpasta `Artista - Título` (padrão das coleções UltraStar; aponte para a pasta `Songs` do jogo e pronto). Para processar várias músicas de uma vez, use **+ Adicionar à fila** e depois **Gerar fila**: elas são processadas em série sem reabrir o app, com os modelos de IA já carregados (da 2ª música em diante o alinhamento é bem mais rápido). Marque **"Só o essencial"** para que, ao fim da fila, os arquivos auxiliares (`.lrc`, `.log`, `.json`) sejam apagados de cada pasta — o pacote fica enxuto e continua revisável: ao abrir o `.txt` na Revisão, o USKMaker recria o `song_data.json` (sem as cores de confiança do alinhamento, que só a geração mede).
+### Início rápido
 
-O pacote resultante contém o `.txt` UltraStar, o áudio `.ogg`/`.mp3`, a capa `[CO].jpg` (quando encontrada) e, se solicitado, o vídeo `.mp4`. Pode ser carregado no UltraStar Deluxe, UltraStar Play ou Vocaluxe.
+1. **Escolha a fonte** nas abas **Link do YouTube** ou **Arquivo local**.
+2. Preencha **Título** e **Artista** e confira o **Idioma da música**.
+3. Cole a **Letra da música** — **uma linha por frase cantada** — ou clique em **Buscar letra (LRCLIB)** para preencher pelo título + artista.
+4. Escolha a **Pasta de saída**: o pacote é criado numa subpasta `Artista - Título` (padrão das coleções UltraStar; aponte para a pasta `Songs` do jogo e pronto).
+5. Clique em **Gerar pacote UltraStar**. Ao terminar, abra **Revisar alinhamento** para conferir e corrigir o que precisar.
 
-   **Vídeo de karaokê (opcional):** marque **Gerar vídeo de karaokê (.mp4)** para sair também um `Artista - Título (Karaoke).mp4` — a letra preenchendo sílaba a sílaba por cima do fundo, exatamente no tempo que o alinhamento já mediu. Toca em qualquer TV, celular ou pendrive, sem o jogo instalado. O fundo é o vídeo do pacote (quando há), senão a arte de fundo ou a capa; o áudio é o mesmo do pacote, então **Backtrack** (instrumental) e transposição valem automaticamente. A renderização roda por último e não é fatal: se falhar, o pacote UltraStar continua completo. O arquivo de legenda usado fica na pasta como `_karaoke_subs.ass`, então dá para mexer no visual e re-renderizar em segundos pela tela de revisão sem rodar a IA de novo.
+### Opções e casos especiais
 
-6. (Opcional) Clique em **Revisar alinhamento** ao final — ou em "Revisar um pacote já gerado..." na tela inicial — para abrir o editor de revisão integrado:
-   - Ouça a música (mix completo ou só o vocal isolado).
-   - Arraste notas no tempo/pitch, divida sílabas, ajuste quebras de frase e altere o GAP global.
-   - Referência de tom via **piano roll** e edição de notas em lote (Normal, Golden, Freestyle, Rap).
-   - **🎤 Cantar junto:** ligue o microfone (atalho `M`) para desenhar sua voz em tempo real sobre as notas e testar a afinação na hora.
-   - **🎹 Teclado MIDI e piano na tela:** toque a melodia por cima da música num teclado MIDI ou no piano embaixo do editor (clique ou arraste). Com **⏺ Gravar** (atalho `R`) cada nota fica com o pitch da tecla segurada durante ela; **🥁 Clique** (atalho `T`) liga um metrônomo.
-   - **Edição estilo DAW:** **✂ Dividir** (atalho `S`) corta uma nota em duas, e a 2ª parte vira `~`, a mesma palavra em outro pitch; `Ctrl+E` divide no playhead; `Ctrl+C`/`Ctrl+X`/`Ctrl+V` copiam, recortam e colam no playhead; `Ctrl+D` duplica (numa nota só, continua a palavra com `~`).
-   - Salve com segurança: alterações nunca são perdidas em caso de erro, e gerar novamente cria backup `.bak` automático.
+Referência dos campos que não são obrigatórios no fluxo mínimo. Os rótulos são os da interface.
+
+- **Baixar videoclipe do YouTube para o fundo** (arquivo local): baixa um videoclipe **só para o fundo** (`#VIDEO`) — o áudio do pacote continua sendo o seu arquivo (útil para coleções ripadas de CD, com qualidade melhor que a do YouTube). Informe o link do clipe ou deixe em branco para busca automática por artista + título; se nenhum vídeo for encontrado, o pacote sai só com a capa.
+- **Vídeo local:** se o arquivo local já for um **vídeo** (mp4, mkv, webm, mov), ele mesmo vira o `#VIDEO` do pacote, copiado como está, e nada é baixado (mp3/m4a/flac com capa embutida continuam sendo só áudio).
+- **Título, artista e idioma:** o app confere a letra offline e avisa se o texto parecer de outro idioma, com botão para trocar com 1 clique. No modo arquivo local, título e artista são **pré-preenchidos automaticamente a partir das tags do arquivo** — só os campos que você ainda não digitou; confira antes de gerar.
+- **BPM manual (opcional):** em branco, o BPM é detectado automaticamente, e a detecção corrige o erro comum de "meio/dobro" do andamento. Se você preencher, o valor entra no pacote exatamente como digitado.
+- **Letra:** repita refrões por extenso, tantas vezes quantas forem cantados (não use "(2x)"); caso contrário, as repetições ficam sem notas. Quando a letra vem sincronizada do LRCLIB, os tempos das linhas ainda ajudam o alinhamento.
+- **Dueto (duas vozes):** marque **Dueto (duas vozes)** e, na letra, comece as linhas de cada cantor com uma tag — `P1:`, `P2:` ou `P1&P2:` (quando cantam juntos). Uma linha sem tag continua com o cantor da anterior. O pacote sai no formato de dueto da comunidade: headers `#P1`/`#P2` (nomes derivados do artista, ex.: "Elton John & Kiki Dee") e corpo em dois blocos `P1`/`P2`.
+- **Formato do áudio:** escolha entre **OGG** (padrão) e **MP3**.
+- **Resolução máx. do vídeo:** limita o vídeo baixado (padrão **1080p** para evitar arquivos desnecessariamente pesados).
+- **Manter as vozes de apoio:** isola apenas o vocal principal e preserva coros e harmonias no áudio instrumental (requer **Só o instrumental (sem voz-guia)** ativo).
+- **A entrada já é só a voz:** para a cappella ou faixa de voz exportada de um projeto, pula a separação da voz (`--skip-separation` na CLI). Vale só para a música atual; o instrumental vira silêncio, então backtrack, backing vocals e faixas separadas são ignorados.
+- **Cookies do YouTube** (em **Avançado**): para vídeos restritos que exigem login ("Sign in to confirm you're not a bot"), ative a opção e aponte o navegador em que você está logado.
+- **Fila:** para processar várias músicas de uma vez, use **+ Adicionar à fila** e depois **Gerar fila (n)**: elas são processadas em série sem reabrir o app, com os modelos de IA já carregados (da 2ª música em diante o alinhamento é bem mais rápido).
+- **Só o essencial (apaga .lrc/.log/.json) ⚠:** ao fim da fila, apaga os arquivos auxiliares de cada pasta — o pacote fica enxuto e continua revisável: ao abrir o `.txt` na Revisão, o USKMaker recria o `song_data.json` (sem as cores de confiança do alinhamento, que só a geração mede). Fica em **Avançado**.
+- **Pacote resultante:** contém o `.txt` UltraStar, o áudio `.ogg`/`.mp3`, a capa `[CO].jpg` (quando encontrada) e, se solicitado, o vídeo `.mp4`. Pode ser carregado no UltraStar Deluxe, UltraStar Play ou Vocaluxe.
+- **Gerar vídeo de karaokê (.mp4):** gera também um `Artista - Título (Karaoke).mp4` — a letra preenchendo sílaba a sílaba por cima do fundo, exatamente no tempo que o alinhamento já mediu. Toca em qualquer TV, celular ou pendrive, sem o jogo instalado. O fundo é o vídeo do pacote (quando há), senão a arte de fundo ou a capa; o áudio é o mesmo do pacote, então **Só o instrumental (sem voz-guia)** e transposição valem automaticamente. A renderização roda por último e não é fatal: se falhar, o pacote UltraStar continua completo. O arquivo de legenda usado fica na pasta como `_karaoke_subs.ass`, então dá para mexer no visual e re-renderizar em segundos pela tela de revisão sem rodar a IA de novo.
+- **Revisar alinhamento** (ao final da geração, ou em "Revisar um pacote já gerado..." na tela inicial):
+  - Ouça a música (mix completo ou só o vocal isolado).
+  - Arraste notas no tempo/pitch, divida sílabas, ajuste quebras de frase e altere o GAP global.
+  - Referência de tom via **piano roll** e edição de notas em lote (Normal, Golden, Freestyle, Rap).
+  - **🎤 Cantar junto:** ligue o microfone (atalho `M`) para desenhar sua voz em tempo real sobre as notas e testar a afinação na hora.
+  - **🎹 Teclado MIDI e piano na tela:** toque a melodia por cima da música num teclado MIDI ou no piano embaixo do editor (clique ou arraste). Com **⏺ Gravar** (atalho `R`) cada nota fica com o pitch da tecla segurada durante ela; **🥁 Clique** (atalho `T`) liga um metrônomo.
+  - **Edição estilo DAW:** **✂ Dividir** (atalho `S`) corta uma nota em duas, e a 2ª parte vira `~`, a mesma palavra em outro pitch; `Ctrl+E` divide no playhead; `Ctrl+C`/`Ctrl+X`/`Ctrl+V` copiam, recortam e colam no playhead; `Ctrl+D` duplica (numa nota só, continua a palavra com `~`).
+  - Salve com segurança: alterações nunca são perdidas em caso de erro, e gerar novamente cria backup `.bak` automático.
 
 ### Dicas para outros idiomas (Japonês, Chinês, etc.)
 
@@ -167,7 +178,7 @@ O pacote resultante contém o `.txt` UltraStar, o áudio `.ogg`/`.mp3`, a capa `
 
 - **A primeira música parece parada numa etapa:** na primeira vez os modelos de IA são baixados (alguns GB). Acompanhe o log; das próximas vezes não baixa de novo.
 - **Cabeçalho mostra "⚠ GPU … rodando em CPU":** o PyTorch instalado não enxerga a placa. Clique em **Atualizar ferramentas de IA** (refaz o ambiente com o PyTorch da sua GPU) e confira o driver.
-- **YouTube pede login ("Sign in to confirm you're not a bot"):** em **Cookies do YouTube**, escolha o navegador em que você está logado no YouTube.
+- **YouTube pede login ("Sign in to confirm you're not a bot"):** em **Avançado › Cookies do YouTube**, escolha o navegador em que você está logado no YouTube.
 - **Refrão sem notas ou letra "espremida":** a letra precisa ter cada repetição por extenso; "(2x)" e "[Refrão]" não são expandidos (o app avisa ao colar). Um `.lrc` de outra versão da música (ao vivo, remix) também desalinha: o app compara a duração e avisa.
 - **Linhas fora do tempo no resultado:** use **Revisar alinhamento** e as teclas `L` (próxima linha a revisar), `H` (ancorar o início da linha no cursor) e **Realinhar com âncoras**; gerar de novo também pode ajudar, porque a separação da voz varia um pouco a cada vez.
 - **Linux: o setup para pedindo compilador ou ffmpeg:** instale o que ele indicar (ver Opção A Linux) e clique de novo.

@@ -133,30 +133,41 @@ npm run tauri dev
 
 ## Usage
 
-1. Choose the source: YouTube link or local audio file. In local-file mode, you can optionally download a YouTube music video **just for the background** (`#VIDEO`) — the package audio remains your file (great for CD-ripped collections, with better quality than YouTube). Provide the video link or leave it blank for an automatic search by artist + title; if no video is found, the package ships with the cover only. If the local file is already a **video** (mp4, mkv, webm, mov), that video becomes the package `#VIDEO`, copied as is, and nothing is downloaded (mp3/m4a/flac with embedded cover art stay audio only).
-2. Fill in **title, artist and language** (the app checks the lyrics offline and warns if the language seems different from the one selected, with a 1-click button to switch; in local-file mode, title and artist are **auto-filled from the file's tags** — only fields you haven't typed yet; double-check before generating). BPM is optional (detected automatically if left blank; the detector fixes the common "half/double" tempo error).
-3. Paste the lyrics — **one line per sung phrase**. Write repeated choruses out in full, as many times as they are sung (don't use "(2x)"); otherwise the repetitions get no notes. Or click **Search lyrics (LRCLIB)** to fill them automatically from the title + artist entered above (a free, open database); when a synced version exists, the line timings also help the alignment.
-   - **Duet:** tick **Duet (two voices)** and, in the lyrics, start each singer's lines with a tag — `P1:`, `P2:`, or `P1&P2:` (when they sing together). A line with no tag stays with the previous singer. The package comes out in the community duet format: `#P1`/`#P2` headers (names derived from the artist, e.g. "Elton John & Kiki Dee") and a body split into two `P1`/`P2` blocks.
-4. Customize options as needed:
-   - **Audio format:** choose between **OGG** (default) and **MP3**.
-   - **Video resolution:** cap the downloaded video (defaults to **1080p** to avoid oversized 4K downloads).
-   - **Keep the backing vocals:** isolates and mutes only the lead singer, keeping background harmonies in the instrumental track (requires *Backtrack* enabled).
-   - **The input is vocals only:** for a cappella or a vocal track exported from a project, skips the vocal separation (`--skip-separation` in the CLI). Applies to the current song only; the instrumental becomes silence, so backtrack, backing vocals and separate tracks are ignored.
-   - **YouTube cookies:** for restricted videos that prompt for sign-in ("Sign in to confirm you're not a bot"), enable the option and select your browser.
-5. Choose the output folder and generate — the package is created in an `Artist - Title` subfolder (the UltraStar collection convention; point it at the game's `Songs` folder and you're done). To process several songs at once, use **+ Add to queue** and then **Generate queue**: they run one after another without reopening the app, with the AI models already loaded (from the second song on, alignment is much faster). Check **"Essentials only"** to have the helper files (`.lrc`, `.log`, `.json`) deleted from each folder at the end of the queue — the package stays lean and still reviewable: when you open the `.txt` in Review, USKMaker recreates `song_data.json` (without the alignment confidence colors, which only generation measures).
+### Quick start
 
-The resulting package contains the UltraStar `.txt`, the `.ogg`/`.mp3` audio, the `[CO].jpg` cover (when found) and, if requested, the `.mp4` video. It can be loaded in UltraStar Deluxe, UltraStar Play, or Vocaluxe.
+1. **Choose the source** in the **YouTube link** or **Local file** tab.
+2. Fill in **Title** and **Artist**, and check **Song language**.
+3. Paste the **Song lyrics** — **one line per sung phrase** — or click **Search lyrics (LRCLIB)** to fill them from the title + artist.
+4. Choose the **Output folder**: the package is created in an `Artist - Title` subfolder (the UltraStar collection convention; point it at the game's `Songs` folder and you're done).
+5. Click **Generate UltraStar package**. When it finishes, open **Review alignment** to check and fix anything that needs it.
 
-   **Karaoke video (optional):** tick **Make karaoke video (.mp4)** to also get an `Artist - Title (Karaoke).mp4` — the lyrics filling in syllable by syllable over the background, on exactly the timing the alignment already measured. It plays on any TV, phone or USB stick, with no game installed. The background is the package video when there is one, otherwise the background art or the cover; the audio is whatever the package uses, so **Backtrack** (instrumental) and transpose carry over automatically. Rendering happens last and is non-fatal: if it fails, the UltraStar package is still complete. The subtitle file it renders from is left in the folder as `_karaoke_subs.ass`, so the look can be tweaked and re-rendered in seconds from the review screen without running the AI again.
+### Options and special cases
 
-6. (Optional) Click **Review alignment** at the end — or "Review an existing package..." on the home screen — to open the integrated review editor:
-   - Listen to the song (full mix or vocals only).
-   - Drag notes across time and pitch, split syllables, adjust phrase breaks and shift global GAP.
-   - Handy pitch reference via the interactive **piano roll** and bulk note-type changes (Normal, Golden, Freestyle, Rap).
-   - **🎤 Sing along:** turn on your microphone (shortcut `M`) to draw your live vocal pitch over the notes in real time.
-   - **🎹 MIDI keyboard and on-screen piano:** play the melody over the song on a MIDI keyboard or on the piano below the editor (click or drag). With **⏺ Record** (shortcut `R`) each note takes the pitch of the key held during it; **🥁 Click** (shortcut `T`) turns on a metronome.
-   - **DAW-style editing:** **✂ Slice** (shortcut `S`) cuts a note in two, and the second part becomes `~`, the same word on another pitch; `Ctrl+E` splits at the playhead; `Ctrl+C`/`Ctrl+X`/`Ctrl+V` copy, cut and paste at the playhead; `Ctrl+D` duplicates (on a single note, it carries the word on with `~`).
-   - Safe saving: edits are never lost on error, and generating again keeps automatic `.bak` backups.
+Reference for the fields that aren't needed in the minimal flow. Labels are the ones in the interface.
+
+- **Download a YouTube music video for the background** (local file): downloads a video **just for the background** (`#VIDEO`) — the package audio remains your file (great for CD-ripped collections, with better quality than YouTube). Provide the video link or leave it blank for an automatic search by artist + title; if no video is found, the package ships with the cover only.
+- **Local video:** if the local file is already a **video** (mp4, mkv, webm, mov), that video becomes the package `#VIDEO`, copied as is, and nothing is downloaded (mp3/m4a/flac with embedded cover art stay audio only).
+- **Title, artist and language:** the app checks the lyrics offline and warns if the text seems to be in a different language, with a 1-click button to switch. In local-file mode, title and artist are **auto-filled from the file's tags** — only fields you haven't typed yet; double-check before generating.
+- **Manual BPM (optional):** left blank, the BPM is detected automatically, and the detector fixes the common "half/double" tempo error. If you fill it in, the value goes into the package exactly as typed.
+- **Lyrics:** write repeated choruses out in full, as many times as they are sung (don't use "(2x)"); otherwise the repetitions get no notes. When a synced version comes from LRCLIB, its line timings still help the alignment.
+- **Duet (two voices):** tick **Duet (two voices)** and, in the lyrics, start each singer's lines with a tag — `P1:`, `P2:`, or `P1&P2:` (when they sing together). A line with no tag stays with the previous singer. The package comes out in the community duet format: `#P1`/`#P2` headers (names derived from the artist, e.g. "Elton John & Kiki Dee") and a body split into two `P1`/`P2` blocks.
+- **Audio format:** choose between **OGG** (default) and **MP3**.
+- **Max video resolution:** caps the downloaded video (defaults to **1080p** to avoid oversized 4K downloads).
+- **Keep the backing vocals:** isolates and mutes only the lead singer, keeping background harmonies in the instrumental track (requires **Instrumental only (no guide vocal)** enabled).
+- **The input is vocals only:** for a cappella or a vocal track exported from a project, skips the vocal separation (`--skip-separation` in the CLI). Applies to the current song only; the instrumental becomes silence, so backtrack, backing vocals and separate tracks are ignored.
+- **YouTube cookies** (under **Advanced**): for restricted videos that prompt for sign-in ("Sign in to confirm you're not a bot"), enable the option and select your browser.
+- **Queue:** to process several songs at once, use **+ Add to queue** and then **Generate queue (n)**: they run one after another without reopening the app, with the AI models already loaded (from the second song on, alignment is much faster).
+- **Essentials only (deletes .lrc/.log/.json) ⚠:** at the end of the queue, deletes the helper files from each folder — the package stays lean and still reviewable: when you open the `.txt` in Review, USKMaker recreates `song_data.json` (without the alignment confidence colors, which only generation measures). It is under **Advanced**.
+- **Resulting package:** contains the UltraStar `.txt`, the `.ogg`/`.mp3` audio, the `[CO].jpg` cover (when found) and, if requested, the `.mp4` video. It can be loaded in UltraStar Deluxe, UltraStar Play, or Vocaluxe.
+- **Make karaoke video (.mp4):** also produces an `Artist - Title (Karaoke).mp4` — the lyrics filling in syllable by syllable over the background, on exactly the timing the alignment already measured. It plays on any TV, phone or USB stick, with no game installed. The background is the package video when there is one, otherwise the background art or the cover; the audio is whatever the package uses, so **Instrumental only (no guide vocal)** and transpose carry over automatically. Rendering happens last and is non-fatal: if it fails, the UltraStar package is still complete. The subtitle file it renders from is left in the folder as `_karaoke_subs.ass`, so the look can be tweaked and re-rendered in seconds from the review screen without running the AI again.
+- **Review alignment** (at the end of generation, or "Review an existing package..." on the home screen) opens the integrated review editor:
+  - Listen to the song (full mix or vocals only).
+  - Drag notes across time and pitch, split syllables, adjust phrase breaks and shift global GAP.
+  - Handy pitch reference via the interactive **piano roll** and bulk note-type changes (Normal, Golden, Freestyle, Rap).
+  - **🎤 Sing along:** turn on your microphone (shortcut `M`) to draw your live vocal pitch over the notes in real time.
+  - **🎹 MIDI keyboard and on-screen piano:** play the melody over the song on a MIDI keyboard or on the piano below the editor (click or drag). With **⏺ Record** (shortcut `R`) each note takes the pitch of the key held during it; **🥁 Click** (shortcut `T`) turns on a metronome.
+  - **DAW-style editing:** **✂ Slice** (shortcut `S`) cuts a note in two, and the second part becomes `~`, the same word on another pitch; `Ctrl+E` splits at the playhead; `Ctrl+C`/`Ctrl+X`/`Ctrl+V` copy, cut and paste at the playhead; `Ctrl+D` duplicates (on a single note, it carries the word on with `~`).
+  - Safe saving: edits are never lost on error, and generating again keeps automatic `.bak` backups.
 
 ### Tips for other languages (Japanese, Chinese, etc.)
 
@@ -167,7 +178,7 @@ The resulting package contains the UltraStar `.txt`, the `.ogg`/`.mp3` audio, th
 
 - **The first song looks stuck on a step:** the first time, the AI models are downloaded (a few GB). Watch the log; it won't download again next time.
 - **Header shows "⚠ GPU … running on CPU":** the installed PyTorch can't see the card. Click **Update AI tools** (rebuilds the environment with your GPU's PyTorch) and check the driver.
-- **YouTube asks you to sign in ("Sign in to confirm you're not a bot"):** under **YouTube cookies**, pick the browser where you are signed in to YouTube.
+- **YouTube asks you to sign in ("Sign in to confirm you're not a bot"):** under **Advanced › YouTube cookies**, pick the browser where you are signed in to YouTube.
 - **Chorus without notes or "squeezed" lyrics:** the lyrics must spell out every repetition; "(2x)" and "[Chorus]" are not expanded (the app warns when you paste). An `.lrc` from another version of the song (live, remix) also misaligns: the app compares the duration and warns.
 - **Lines off time in the result:** use **Review alignment** and the keys `L` (next line to review), `H` (anchor the line start at the cursor) and **Realign with anchors**; generating again can also help, because vocal separation varies a little each time.
 - **Linux: setup stops asking for a compiler or ffmpeg:** install what it tells you (see Option A Linux) and click again.
