@@ -998,7 +998,8 @@ button.danger:hover {
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
-button:focus-visible {
+button:focus-visible,
+summary:focus-visible {
   outline: 2px solid #4f8ef7;
   outline-offset: 1px;
 }
@@ -1439,6 +1440,22 @@ body { overflow: hidden; }
 .options-grid .checkbox-line {
   margin-top: 0;
 }
+.options-group-title {
+  margin: 0.55rem 0 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #b8b8c4;
+}
+.options-group-title:first-of-type { margin-top: 0; }
+.options-advanced { margin-top: 0.7rem; }
+.options-advanced summary {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #b8b8c4;
+  cursor: pointer;
+}
+.options-advanced .options-grid { margin: 0.5rem 0 0.8rem; }
+.options-advanced .package-grid { margin-bottom: 0; }
 
 /* --- barra de ação fixa no rodapé --- */
 .actionbar {

@@ -192,6 +192,15 @@ function App() {
   // env é só o hardware (nvidia-smi), que pode mentir se o torch caiu pra CPU.
   const [cudaOk, setCudaOk] = useState<boolean | null>(null);
   const verifyAlignment = verifyAlignmentPref ?? cudaOk === true;
+  // Quantas opções escondidas em "Avançado" estão fora do padrão.
+  const advancedChanged = [
+    strictLrc && !!syncedLyrics,
+    verifyAlignment !== (cudaOk === true),
+    !cleanWork,
+    cleanExtras,
+    whisperModel !== "auto",
+    ytCookiesBrowser !== "",
+  ].filter(Boolean).length;
   const [reviewDir, setReviewDir] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<(PackageAnalysis & { dir: string }) | null>(null);
   const [librarySongs, setLibrarySongs] = useState<LibrarySongItem[] | null>(null);
@@ -305,6 +314,13 @@ function App() {
       tooltip,
     };
   }, [trackDuration, syncedLyrics, t]);
+
+  // Fim da geração: traz o resumo (e os botões logo abaixo) para a tela.
+  useEffect(() => {
+    if (result) {
+      document.querySelector(".ws-right > .result-box")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [result]);
 
   // ------------------------------------------------------------- splash
   useEffect(() => {
@@ -707,14 +723,31 @@ function App() {
     setLyricsSearchMsg({ kind: "ok", text: t("manualLrcApplied") });
   }
 
-  function validate(allowEmptyLyrics = false): string | null {
-    if (sourceMode === "youtube" && !youtubeUrl.trim()) return t("valNeedYoutube");
-    if (sourceMode === "file" && !filePath.trim()) return t("valNeedFile");
-    if (!lyricsText.trim() && !allowEmptyLyrics) return t("valNeedLyrics");
-    if (!title.trim()) return t("valNeedTitle");
-    if (!artist.trim()) return t("valNeedArtist");
-    if (!outDir.trim()) return t("valNeedOutDir");
+  // Devolve a mensagem e o id do campo que falhou.
+  function validate(allowEmptyLyrics = false): { msg: string; field: string } | null {
+    const fail = (key: Parameters<typeof t>[0], field: string) => ({ msg: t(key), field });
+    if (sourceMode === "youtube" && !youtubeUrl.trim()) return fail("valNeedYoutube", "f-youtube");
+    if (sourceMode === "file" && !filePath.trim()) return fail("valNeedFile", "f-file");
+    if (!lyricsText.trim() && !allowEmptyLyrics) return fail("valNeedLyrics", "f-lyrics");
+    if (!title.trim()) return fail("valNeedTitle", "f-title");
+    if (!artist.trim()) return fail("valNeedArtist", "f-artist");
+    if (!outDir.trim()) return fail("valNeedOutDir", "f-outdir");
     return null;
+  }
+
+  function focusField(id: string) {
+    const el = document.getElementById(id);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: "center" });
+  }
+
+  // Avisos da letra não impedem gerar, mas pedem confirmação.
+  async function confirmLyricsWarnings(): Promise<boolean> {
+    if (lyricsInfo.warnings.length === 0) return true;
+    return await ask(
+      t("lyricsWarningsConfirm", { warnings: lyricsInfo.warnings.map((w) => `• ${w}`).join("\n") }),
+      { title: "USKMaker", kind: "warning" },
+    );
   }
 
   // Snapshot dos campos do formulário no objeto que run_pipeline espera.
@@ -806,15 +839,18 @@ function App() {
       const ok = await ask(t("lyricsEmptyTranscribeConfirm"), { title: "USKMaker", kind: "warning" });
       if (!ok) {
         setError(t("valNeedLyrics"));
+        focusField("f-lyrics");
         return;
       }
       allowEmptyLyrics = true;
     }
-    const validationError = validate(allowEmptyLyrics);
-    if (validationError) {
-      setError(validationError);
+    const invalid = validate(allowEmptyLyrics);
+    if (invalid) {
+      setError(invalid.msg);
+      focusField(invalid.field);
       return;
     }
+    if (!(await confirmLyricsWarnings())) return;
     setError(null);
     const lang = await resolveLanguage();
     setQueue((q) => [...q, makeQueueItem(lang, allowEmptyLyrics)]);
@@ -1073,6 +1109,7 @@ function App() {
       if (!ok) {
         if (pending.length === 0) {
           setError(t("valNeedLyrics"));
+          focusField("f-lyrics");
           return;
         }
       } else {
@@ -1081,6 +1118,7 @@ function App() {
     }
 
     const formErr = validate(allowEmptyLyrics);
+    if (!formErr && !(await confirmLyricsWarnings())) return;
 
     // AVISO ANTES DE GERAR (2026-09-06): uma letra sincronizada cujos tempos
     // nao cabem no audio e o sintoma de gravacao errada, e o sidecar VAI
@@ -1109,7 +1147,8 @@ function App() {
     if (!formErr) {
       current = makeQueueItem(await resolveLanguage(), allowEmptyLyrics);
     } else if (pending.length === 0) {
-      setError(formErr);
+      setError(formErr.msg);
+      focusField(formErr.field);
       return;
     }
     // Pergunta ANTES de mexer na fila e no formulário: "não" deixa tudo como
@@ -1630,22 +1669,6 @@ function App() {
           </select>
         </div>
         <div className="field-group">
-          <label htmlFor="f-whisper" title={t("whisperModelHint")}>
-            {t("whisperModelLabel")}
-            <Tip text={t("whisperModelHint")} />
-          </label>
-          <select
-            id="f-whisper"
-            value={whisperModel}
-            onChange={(e) => setWhisperModel(e.target.value)}
-            disabled={isRunning}
-          >
-            <option value="auto">{t("whisperAuto")}</option>
-            <option value="medium">{t("whisperFast")}</option>
-            <option value="large-v3">{t("whisperBest")}</option>
-          </select>
-        </div>
-        <div className="field-group">
           <label htmlFor="f-audiofmt" title={t("audioFormatHint")}>
             {t("audioFormatLabel")}
             <Tip text={t("audioFormatHint")} />
@@ -1658,25 +1681,6 @@ function App() {
           >
             <option value="ogg">OGG (Vorbis)</option>
             <option value="mp3">MP3</option>
-          </select>
-        </div>
-        <div className="field-group">
-          <label htmlFor="f-cookies" title={t("ytCookiesHint")}>
-            {t("ytCookiesLabel")}
-            <Tip text={t("ytCookiesHint")} />
-          </label>
-          <select
-            id="f-cookies"
-            value={ytCookiesBrowser}
-            onChange={(e) => setYtCookiesBrowser(e.target.value)}
-            disabled={isRunning}
-          >
-            <option value="">{t("ytCookiesOff")}</option>
-            <option value="firefox">Firefox</option>
-            <option value="chrome">Chrome</option>
-            <option value="chromium">Chromium</option>
-            <option value="brave">Brave</option>
-            <option value="edge">Edge</option>
           </select>
         </div>
       </div>
@@ -1698,6 +1702,62 @@ function App() {
           (title no label inteiro = alvo grande) — nada de parágrafo permanente. */}
       <div className="card options-card">
         <h3 className="card-title">{t("sectionOptions")}</h3>
+        <h4 className="options-group-title">{t("optGroupOutputs")}</h4>
+        <div className="options-grid">
+        <label className="checkbox-line" title={t("mp4ExportHint")}>
+          <input
+            type="checkbox"
+            checked={mp4Export}
+            onChange={(e) => setMp4Export(e.target.checked)}
+            disabled={isRunning}
+          />
+          {t("mp4ExportLabel")}
+          <Tip text={t("mp4ExportHint")} />
+        </label>
+        <label className="checkbox-line" title={t("yargExportHint")}>
+          <input
+            type="checkbox"
+            checked={yargExport}
+            onChange={(e) => setYargExport(e.target.checked)}
+            disabled={isRunning}
+          />
+          {t("yargExportLabel")}
+          <Tip text={t("yargExportHint")} />
+        </label>
+        <label className="checkbox-line" title={t("midiExportHint")}>
+          <input
+            type="checkbox"
+            checked={midiExport}
+            onChange={(e) => setMidiExport(e.target.checked)}
+            disabled={isRunning}
+          />
+          {t("midiExportLabel")}
+          <Tip text={t("midiExportHint")} />
+        </label>
+        <label className="checkbox-line" title={t("withStemsHint")}>
+          <input
+            type="checkbox"
+            checked={withStems}
+            onChange={(e) => setWithStems(e.target.checked)}
+            disabled={isRunning}
+          />
+          {t("withStemsLabel")}
+          <Tip text={t("withStemsHint")} />
+        </label>
+        {ROMANIZABLE_LANGS.has(language) && (
+          <label className="checkbox-line" title={t("romanizeHint")}>
+            <input
+              type="checkbox"
+              checked={romanize}
+              onChange={(e) => setRomanize(e.target.checked)}
+              disabled={isRunning}
+            />
+            {t("romanizeLabel")}
+            <Tip text={t("romanizeHint")} />
+          </label>
+        )}
+        </div>
+        <h4 className="options-group-title">{t("optGroupAudio")}</h4>
         <div className="options-grid">
         <label className="checkbox-line" title={t("duetHint")}>
           <input
@@ -1739,48 +1799,14 @@ function App() {
           {t("skipSeparationLabel")}
           <Tip text={t("skipSeparationHint")} />
         </label>
-        <label className="checkbox-line" title={t("mp4ExportHint")}>
-          <input
-            type="checkbox"
-            checked={mp4Export}
-            onChange={(e) => setMp4Export(e.target.checked)}
-            disabled={isRunning}
-          />
-          {t("mp4ExportLabel")}
-          <Tip text={t("mp4ExportHint")} />
-        </label>
-        <label className="checkbox-line" title={t("yargExportHint")}>
-          <input
-            type="checkbox"
-            checked={yargExport}
-            onChange={(e) => setYargExport(e.target.checked)}
-            disabled={isRunning}
-          />
-          {t("yargExportLabel")}
-          <Tip text={t("yargExportHint")} />
-        </label>
-        <label className="checkbox-line" title={t("midiExportHint")}>
-          <input
-            type="checkbox"
-            checked={midiExport}
-            onChange={(e) => setMidiExport(e.target.checked)}
-            disabled={isRunning}
-          />
-          {t("midiExportLabel")}
-          <Tip text={t("midiExportHint")} />
-        </label>
-        {ROMANIZABLE_LANGS.has(language) && (
-          <label className="checkbox-line" title={t("romanizeHint")}>
-            <input
-              type="checkbox"
-              checked={romanize}
-              onChange={(e) => setRomanize(e.target.checked)}
-              disabled={isRunning}
-            />
-            {t("romanizeLabel")}
-            <Tip text={t("romanizeHint")} />
-          </label>
-        )}
+        </div>
+        <details className="options-advanced">
+        <summary>
+          {t("optAdvanced")}
+          {advancedChanged > 0 &&
+            ` (${t(advancedChanged === 1 ? "optChangedOne" : "optChangedMany", { n: advancedChanged })})`}
+        </summary>
+        <div className="options-grid">
         <label className="checkbox-line" title={t("strictLrcHint")}>
           <input
             type="checkbox"
@@ -1800,16 +1826,6 @@ function App() {
           />
           {t("verifyAlignmentLabel")}
           <Tip text={t("verifyAlignmentHint")} />
-        </label>
-        <label className="checkbox-line" title={t("withStemsHint")}>
-          <input
-            type="checkbox"
-            checked={withStems}
-            onChange={(e) => setWithStems(e.target.checked)}
-            disabled={isRunning}
-          />
-          {t("withStemsLabel")}
-          <Tip text={t("withStemsHint")} />
         </label>
         <label className="checkbox-line" title={t("cleanWorkHint")}>
           <input
@@ -1832,6 +1848,44 @@ function App() {
           <Tip text={t("cleanExtrasHint")} />
         </label>
         </div>
+        <div className="package-grid">
+        <div className="field-group">
+          <label htmlFor="f-whisper" title={t("whisperModelHint")}>
+            {t("whisperModelLabel")}
+            <Tip text={t("whisperModelHint")} />
+          </label>
+          <select
+            id="f-whisper"
+            value={whisperModel}
+            onChange={(e) => setWhisperModel(e.target.value)}
+            disabled={isRunning}
+          >
+            <option value="auto">{t("whisperAuto")}</option>
+            <option value="medium">{t("whisperFast")}</option>
+            <option value="large-v3">{t("whisperBest")}</option>
+          </select>
+        </div>
+        <div className="field-group">
+          <label htmlFor="f-cookies" title={t("ytCookiesHint")}>
+            {t("ytCookiesLabel")}
+            <Tip text={t("ytCookiesHint")} />
+          </label>
+          <select
+            id="f-cookies"
+            value={ytCookiesBrowser}
+            onChange={(e) => setYtCookiesBrowser(e.target.value)}
+            disabled={isRunning}
+          >
+            <option value="">{t("ytCookiesOff")}</option>
+            <option value="firefox">Firefox</option>
+            <option value="chrome">Chrome</option>
+            <option value="chromium">Chromium</option>
+            <option value="brave">Brave</option>
+            <option value="edge">Edge</option>
+          </select>
+        </div>
+        </div>
+        </details>
       </div>
       </>
       )}
