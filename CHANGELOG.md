@@ -9,7 +9,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 ### Adicionado
 
 - **Revisão**: botão **1ª nota no cursor**, ao lado do GAP: desloca a música inteira para a primeira nota cantada começar no cursor de reprodução (pedido no Reddit).
-- **README**: seção **Problemas comuns** e requisitos separados entre "para usar" e "para desenvolver".
+- **README**: seção **Problemas comuns**, requisitos separados entre "para usar" e "para desenvolver", e "Uso" em **Início rápido** + referência das opções.
+- **Opções agrupadas** em "Saídas extras", "Áudio" e **Avançado** (recolhido; mostra quantas estão fora do padrão). O modelo do Whisper e os cookies do YouTube foram para o Avançado.
+- **Linhas suspeitas do resultado** abrem a Revisão já posicionada nelas. Os arquivos do resultado aparecem pelo nome ("Chart", "Áudio"), com o caminho completo ao passar o mouse.
+- Ao gerar com avisos na letra ("(2x)", "[Refrão]"), o app pede confirmação. Campo obrigatório vazio recebe o foco. Ao terminar, a tela rola até o resultado.
+- Sem GPU, as etapas avisam que são bem mais lentas na CPU; na separação e no alinhamento, aviso de que a 1ª música baixa os modelos.
+- **Sobre**: link para reportar problema e nota de licença (código MIT; pesos do MMS_FA CC-BY-NC 4.0). O Pix não aparece na interface em inglês.
 
 ### Corrigido
 
@@ -18,6 +23,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - O **Sobre** fecha com `Esc`. O erro de validação é anunciado ao leitor de tela.
 - O aviso de idioma no resultado mostrava códigos crus ("en", "pt") e dizia que a letra foi "transcrita" mesmo quando colada. Agora mostra o nome do idioma.
 - **Respeitar os tempos de linha do .lrc** (antes "Limites de linha pelo .lrc") fica desabilitada quando não há letra sincronizada. As opções que dependem de outra aparecem esmaecidas.
+- Rótulos sem jargão: "Backtrack" virou **Só o instrumental (sem voz-guia)** e "Modo verificação" virou **Conferência extra das linhas**.
 - Na Revisão, os botões "Próxima flagrada" e "Próxima suspeita" viraram **Próxima nota duvidosa** e **Próxima linha a revisar**. "Precisão do alinhamento" virou **Modelo de reconhecimento (Whisper)**, com a ajuda explicando que o alinhamento principal não usa esse modelo.
 - CLI: `--lyrics` não é mais obrigatório (sem ele, a letra é transcrita do áudio). `--title`, `--artist`, `--language` e `--out` ganharam ajuda, há um exemplo no `--help` e `--gap-ms` vale junto com `--gap_ms`.
 - README: "Só o essencial" mantém o pacote revisável (o README dizia o contrário), React 19, tempo e tamanho do setup iguais aos da interface.

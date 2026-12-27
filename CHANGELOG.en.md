@@ -9,7 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - **Review**: **1st note to cursor** button, next to GAP: shifts the whole song so the first sung note starts at the playback cursor (requested on Reddit).
-- **README**: **Common problems** section, and requirements split into "to use it" and "to develop".
+- **README**: **Common problems** section, requirements split into "to use it" and "to develop", and "Usage" as a **Quick start** plus an options reference.
+- **Grouped options**: "Extra outputs", "Audio" and **Advanced** (collapsed; shows how many differ from the default). The Whisper model and YouTube cookies moved to Advanced.
+- **Suspect lines in the result** open Review right at them. Result files are shown by name ("Chart", "Audio"), with the full path on hover.
+- Generating with lyrics warnings ("(2x)", "[Chorus]") asks for confirmation. An empty required field gets focus. When generation ends, the screen scrolls to the result.
+- Without a GPU, the steps say they are much slower on CPU; separation and alignment warn that the first song downloads the models.
+- **About**: link to report a problem and a license note (MIT code; MMS_FA weights CC-BY-NC 4.0). Pix is hidden in the English UI.
 
 ### Fixed
 
@@ -18,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **About** closes with `Esc`. Validation errors are announced to screen readers.
 - The language warning in the result showed raw codes ("en", "pt") and said the lyrics were "transcribed" even when pasted. It now shows the language name.
 - **Keep the .lrc line timings** (formerly "Strict .lrc line boundaries") is disabled when there are no synced lyrics. Options that depend on another one appear dimmed.
+- Labels without jargon: "Backtrack" became **Instrumental only (no guide vocal)** and "Verification mode" became **Extra line check**.
 - In Review, "Next flagged" and "Next suspect" became **Next doubtful note** and **Next line to review**. "Alignment accuracy" became **Recognition model (Whisper)**, and its help explains that the main alignment does not use that model.
 - CLI: `--lyrics` is no longer required (without it, the lyrics are transcribed from the audio). `--title`, `--artist`, `--language` and `--out` got help texts, `--help` has an example, and `--gap-ms` works alongside `--gap_ms`.
 - README: "Essentials only" keeps the package reviewable (the README said the opposite), React 19, setup time and size matching the app.

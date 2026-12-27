@@ -377,9 +377,9 @@ function App() {
     } else if (s === "result") {
       setLogs(Array.from({ length: 12 }, (_, i) => `[demo] linha de log ${i + 1}`));
       setResult({
-        txtPath: "D:\\Karaoke\\Songs\\Pitty - Admirável Chip Novo\\Pitty - Admirável Chip Novo.txt",
-        audioPath: "D:\\Karaoke\\Songs\\Pitty - Admirável Chip Novo\\Pitty - Admirável Chip Novo.ogg",
-        outDir: "D:\\Karaoke\\Songs\\Pitty - Admirável Chip Novo",
+        txtPath: "D:\\Karaoke\\Songs\\Banda Exemplo - Minha Música\\Banda Exemplo - Minha Música.txt",
+        audioPath: "D:\\Karaoke\\Songs\\Banda Exemplo - Minha Música\\Banda Exemplo - Minha Música.ogg",
+        outDir: "D:\\Karaoke\\Songs\\Banda Exemplo - Minha Música",
         coverPath: null,
         year: 2003,
         genre: "Rock",

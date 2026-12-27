@@ -387,9 +387,12 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
         }
         if (initialTimeS !== undefined) {
           // folga de 50 ms: o tempo vem do Rust e pode divergir no float
-          const idx = data.song.notes.findIndex(
-            (n) => beatToSec(data.song, n.start_beat) >= initialTimeS - 0.05
-          );
+          // a que começa primeiro a partir do tempo: em dueto as notas não vêm em ordem
+          let idx = -1;
+          data.song.notes.forEach((n, i) => {
+            const t0 = beatToSec(data.song, n.start_beat);
+            if (t0 >= initialTimeS - 0.05 && (idx < 0 || n.start_beat < data.song.notes[idx].start_beat)) idx = i;
+          });
           if (idx >= 0) setSelected(idx);
           viewRef.current.start = Math.max(0, initialTimeS - 1);
         }
