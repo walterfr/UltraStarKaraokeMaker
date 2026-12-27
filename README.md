@@ -8,6 +8,7 @@
 [![itch.io](https://img.shields.io/badge/itch.io-USKMaker-FA5C5C?logo=itchdotio&logoColor=white)](https://walterfr.itch.io/uskmaker)
 [![Pacstall](https://img.shields.io/badge/pacstall-uskmaker--deb-blue?logo=gnu-bash&logoColor=white)](https://pacstall.dev)
 [![deb-get](https://img.shields.io/badge/deb--get-uskmaker-orange?logo=ubuntu&logoColor=white)](https://github.com/wimpysworld/deb-get)
+[![Snap Store](https://img.shields.io/snapcraft/v/uskmaker/latest/stable?logo=snapcraft&label=snap)](https://snapcraft.io/uskmaker)
 [![AppImage](https://img.shields.io/badge/AppImage-x86__64%20(OTA)-2c9784?logo=linux&logoColor=white)](https://github.com/walterfr/UltraStarKaraokeMaker/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/walterfr/UltraStarKaraokeMaker/total?color=success&label=downloads)](https://github.com/walterfr/UltraStarKaraokeMaker/releases)
 [![Stars](https://img.shields.io/github/stars/walterfr/UltraStarKaraokeMaker?style=flat&logo=github)](https://github.com/walterfr/UltraStarKaraokeMaker/stargazers)
@@ -88,6 +89,7 @@ Requisitos: Windows 10/11 e (opcional, mas muito recomendado) GPU NVIDIA — sem
    - **Debian / Ubuntu / Mint:** `sudo apt install ./USKMaker_x.y.z_amd64.deb`
    - **Pacstall (Ubuntu / Debian):** `pacstall -I uskmaker-deb`
    - **deb-get (Ubuntu / Debian):** `deb-get install uskmaker`
+   - **Snap Store:** `sudo snap install uskmaker`
    - **Fedora / openSUSE:** `sudo dnf install ./USKMaker-x.y.z-1.x86_64.rpm`
    - **Qualquer distribuição:** o `.AppImage` — `chmod +x USKMaker_x.y.z_amd64.AppImage` e execute.
 2. Instale um compilador C e o ffmpeg, se ainda não tiver (o `.deb`/`.rpm` já trazem o ffmpeg). O compilador monta uma das bibliotecas de IA durante o setup.
