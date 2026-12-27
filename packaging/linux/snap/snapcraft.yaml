@@ -42,3 +42,10 @@ parts:
       - libayatana-appindicator3-1
       - libwebkit2gtk-4.1-0
       - ffmpeg
+    # O .desktop do .deb traz `Icon=USKMaker` (nome de tema), que a loja
+    # recusa ("nonexistent icon path", v2.16.0): aponta para o PNG dentro do snap.
+    override-prime: |
+      craftctl default
+      ICON=$(ls usr/share/icons/hicolor/128x128/apps/*.png | head -1)
+      test -n "$ICON"
+      sed -i "s|^Icon=.*|Icon=\${SNAP}/$ICON|" usr/share/applications/USKMaker.desktop
