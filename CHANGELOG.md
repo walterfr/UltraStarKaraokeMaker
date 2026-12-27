@@ -4,6 +4,14 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [2.16.1] - 2026-12-26
+
+Correção para a primeira publicação na Snap Store.
+
+### Corrigido
+
+- **Snap**: a loja recusava o pacote com `nonexistent icon path`, porque o atalho (`.desktop`) apontava para o ícone pelo nome do tema. Agora aponta para o PNG dentro do snap.
+
 ## [2.16.0] - 2026-12-26
 
 Divisão silábica aprendida de charts humanos, cantar junto com dificuldade e calibração, exportar para o USDB e legendas do YouTube como letra.
