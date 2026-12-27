@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useI18n } from "../i18n";
 import LogoMark from "./LogoMark";
 
@@ -14,9 +15,20 @@ export default function AboutDialog({
   onClose: () => void;
 }) {
   const { t } = useI18n();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
     <div className="about-overlay" onClick={onClose}>
-      <div className="about-box" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="about-box"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("aboutTitle")}
+        onClick={(e) => e.stopPropagation()}
+      >
         <LogoMark size={56} />
         <h2>{t("aboutTitle")}</h2>
         {appVersion && <p className="about-version">{t("aboutVersion", { v: appVersion })}</p>}

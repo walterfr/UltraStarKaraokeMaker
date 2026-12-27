@@ -78,6 +78,24 @@ const LYRIC_CHECKS: { pattern: RegExp; key: StrKey }[] = [
 // das músicas em que a repetição é >= 30% da letra. Só dica (sinal fraco).
 const MIN_LYRICS_WPM = 30;
 
+// "?" de ajuda dentro de um <label>: clicar nele não pode marcar a caixa (o
+// usuário só queria ler a ajuda), e o texto tem de chegar ao teclado e ao
+// leitor de tela, já que o title do label só aparece no hover do mouse.
+function Tip({ text }: { text: string }) {
+  return (
+    <span
+      className="tip-mark"
+      role="img"
+      tabIndex={0}
+      aria-label={text}
+      title={text}
+      onClick={(e) => e.preventDefault()}
+    >
+      ?
+    </span>
+  );
+}
+
 function App() {
   const { t, lang } = useI18n();
   const saved = useMemo(loadSettings, []);
@@ -1384,8 +1402,9 @@ function App() {
 
       {sourceMode === "youtube" ? (
         <div className="field-group">
-          <label>{t("youtubeLabel")}</label>
+          <label htmlFor="f-youtube">{t("youtubeLabel")}</label>
           <input
+            id="f-youtube"
             type="text"
             value={youtubeUrl}
             onChange={(e) => { leaveLastRun(); setYoutubeUrl(e.target.value); setTrackDuration(null); setTrackAlbum(""); }}
@@ -1408,12 +1427,12 @@ function App() {
               disabled={isRunning}
             />
             {t("withVideoLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("withVideoTip")} />
           </label>
           {withVideo && (
             <label title={t("maxVideoResolutionHint")}>
               {t("maxVideoResolutionLabel")}
-              <span className="tip-mark" aria-hidden="true">?</span>
+              <Tip text={t("maxVideoResolutionHint")} />
               <select
                 value={String(maxVideoResolution)}
                 onChange={(e) => setMaxVideoResolution(parseInt(e.target.value, 10))}
@@ -1430,9 +1449,9 @@ function App() {
         </div>
       ) : (
         <div className="field-group">
-          <label>{t("fileLabel")}</label>
+          <label htmlFor="f-file">{t("fileLabel")}</label>
           <div className="file-picker">
-            <input type="text" value={filePath} readOnly placeholder={t("filePlaceholder")} />
+            <input id="f-file" type="text" value={filePath} readOnly placeholder={t("filePlaceholder")} />
             <button onClick={pickFile} disabled={isRunning}>
               {t("browse")}
             </button>
@@ -1445,7 +1464,7 @@ function App() {
               disabled={isRunning}
             />
             {t("bgVideoLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("bgVideoTip")} />
           </label>
           {bgVideo && (
             <input
@@ -1461,21 +1480,21 @@ function App() {
 
       <div className="row">
         <div className="field-group">
-          <label>{t("titleLabel")}</label>
-          <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} disabled={isRunning} />
+          <label htmlFor="f-title">{t("titleLabel")}</label>
+          <input id="f-title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} disabled={isRunning} />
         </div>
         <div className="field-group">
-          <label>{t("artistLabel")}</label>
-          <input type="text" value={artist} onChange={(e) => setArtist(e.target.value)} disabled={isRunning} />
+          <label htmlFor="f-artist">{t("artistLabel")}</label>
+          <input id="f-artist" type="text" value={artist} onChange={(e) => setArtist(e.target.value)} disabled={isRunning} />
         </div>
       </div>
       {tagsMsg && <p className="field-hint">🎵 {tagsMsg}</p>}
 
       <div className="field-group lyrics-group">
         <div className="lyrics-head">
-          <label title={t("lyricsTip")}>
+          <label htmlFor="f-lyrics" title={t("lyricsTip")}>
             {t("lyricsLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("lyricsTip")} />
           </label>
           {lyricsInfo.lines > 0 && (
             <span className="lyrics-count">
@@ -1514,6 +1533,8 @@ function App() {
           )}
         </div>
         <textarea
+          id="f-lyrics"
+          spellCheck={false}
           value={lyricsText}
           onChange={(e) => setLyricsText(e.target.value)}
           placeholder={t("lyricsPlaceholder")}
@@ -1563,8 +1584,8 @@ function App() {
       <h3 className="card-title">{t("sectionPackage")}</h3>
       <div className="package-grid">
         <div className="field-group">
-          <label>{t("languageLabel")}</label>
-          <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={isRunning}>
+          <label htmlFor="f-language">{t("languageLabel")}</label>
+          <select id="f-language" value={language} onChange={(e) => setLanguage(e.target.value)} disabled={isRunning}>
             {LANGUAGES.map((l) => (
               <option key={l.code} value={l.code}>{l.name}</option>
             ))}
@@ -1582,11 +1603,12 @@ function App() {
           )}
         </div>
         <div className="field-group">
-          <label title={t("bpmTip")}>
+          <label htmlFor="f-bpm" title={t("bpmTip")}>
             {t("bpmLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("bpmTip")} />
           </label>
           <input
+            id="f-bpm"
             type="number"
             value={bpm}
             onChange={(e) => setBpm(e.target.value)}
@@ -1595,11 +1617,11 @@ function App() {
           />
         </div>
         <div className="field-group">
-          <label title={t("transposeHint")}>
+          <label htmlFor="f-transpose" title={t("transposeHint")}>
             {t("transposeLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("transposeHint")} />
           </label>
-          <select value={transpose} onChange={(e) => setTranspose(e.target.value)} disabled={isRunning}>
+          <select id="f-transpose" value={transpose} onChange={(e) => setTranspose(e.target.value)} disabled={isRunning}>
             {[-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].map((n) => (
               <option key={n} value={String(n)}>
                 {n === 0 ? t("transposeOriginal") : `${n > 0 ? "+" : ""}${n}`}
@@ -1608,11 +1630,12 @@ function App() {
           </select>
         </div>
         <div className="field-group">
-          <label title={t("whisperModelHint")}>
+          <label htmlFor="f-whisper" title={t("whisperModelHint")}>
             {t("whisperModelLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("whisperModelHint")} />
           </label>
           <select
+            id="f-whisper"
             value={whisperModel}
             onChange={(e) => setWhisperModel(e.target.value)}
             disabled={isRunning}
@@ -1623,11 +1646,12 @@ function App() {
           </select>
         </div>
         <div className="field-group">
-          <label title={t("audioFormatHint")}>
+          <label htmlFor="f-audiofmt" title={t("audioFormatHint")}>
             {t("audioFormatLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("audioFormatHint")} />
           </label>
           <select
+            id="f-audiofmt"
             value={audioFormat}
             onChange={(e) => setAudioFormat(e.target.value as "ogg" | "mp3")}
             disabled={isRunning}
@@ -1637,11 +1661,12 @@ function App() {
           </select>
         </div>
         <div className="field-group">
-          <label title={t("ytCookiesHint")}>
+          <label htmlFor="f-cookies" title={t("ytCookiesHint")}>
             {t("ytCookiesLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("ytCookiesHint")} />
           </label>
           <select
+            id="f-cookies"
             value={ytCookiesBrowser}
             onChange={(e) => setYtCookiesBrowser(e.target.value)}
             disabled={isRunning}
@@ -1657,9 +1682,9 @@ function App() {
       </div>
 
       <div className="field-group">
-        <label>{t("outDirLabel")}</label>
+        <label htmlFor="f-outdir">{t("outDirLabel")}</label>
         <div className="file-picker">
-          <input type="text" value={outDir} readOnly placeholder={t("outDirPlaceholder")} />
+          <input id="f-outdir" type="text" value={outDir} readOnly placeholder={t("outDirPlaceholder")} />
           <button onClick={pickOutDir} disabled={isRunning}>
             {t("outDirPick")}
           </button>
@@ -1682,7 +1707,7 @@ function App() {
             disabled={isRunning}
           />
           {t("duetLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("duetHint")} />
         </label>
         <label className="checkbox-line" title={t("backtrackHint")}>
           <input
@@ -1692,7 +1717,7 @@ function App() {
             disabled={isRunning}
           />
           {t("backtrackLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("backtrackHint")} />
         </label>
         <label className="checkbox-line" title={t("keepHarmoniesHint")}>
           <input
@@ -1702,7 +1727,7 @@ function App() {
             disabled={isRunning || !backtrack}
           />
           {t("keepHarmoniesLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("keepHarmoniesHint")} />
         </label>
         <label className="checkbox-line" title={t("skipSeparationHint")}>
           <input
@@ -1712,7 +1737,7 @@ function App() {
             disabled={isRunning}
           />
           {t("skipSeparationLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("skipSeparationHint")} />
         </label>
         <label className="checkbox-line" title={t("mp4ExportHint")}>
           <input
@@ -1722,7 +1747,7 @@ function App() {
             disabled={isRunning}
           />
           {t("mp4ExportLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("mp4ExportHint")} />
         </label>
         <label className="checkbox-line" title={t("yargExportHint")}>
           <input
@@ -1732,7 +1757,7 @@ function App() {
             disabled={isRunning}
           />
           {t("yargExportLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("yargExportHint")} />
         </label>
         <label className="checkbox-line" title={t("midiExportHint")}>
           <input
@@ -1742,7 +1767,7 @@ function App() {
             disabled={isRunning}
           />
           {t("midiExportLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("midiExportHint")} />
         </label>
         {ROMANIZABLE_LANGS.has(language) && (
           <label className="checkbox-line" title={t("romanizeHint")}>
@@ -1753,18 +1778,18 @@ function App() {
               disabled={isRunning}
             />
             {t("romanizeLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("romanizeHint")} />
           </label>
         )}
         <label className="checkbox-line" title={t("strictLrcHint")}>
           <input
             type="checkbox"
-            checked={strictLrc}
+            checked={!!syncedLyrics && strictLrc}
             onChange={(e) => setStrictLrc(e.target.checked)}
-            disabled={isRunning}
+            disabled={isRunning || !syncedLyrics}
           />
           {t("strictLrcLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("strictLrcHint")} />
         </label>
         <label className="checkbox-line" title={t("verifyAlignmentHint")}>
           <input
@@ -1774,7 +1799,7 @@ function App() {
             disabled={isRunning}
           />
           {t("verifyAlignmentLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("verifyAlignmentHint")} />
         </label>
         <label className="checkbox-line" title={t("withStemsHint")}>
           <input
@@ -1784,7 +1809,7 @@ function App() {
             disabled={isRunning}
           />
           {t("withStemsLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("withStemsHint")} />
         </label>
         <label className="checkbox-line" title={t("cleanWorkHint")}>
           <input
@@ -1794,7 +1819,7 @@ function App() {
             disabled={isRunning}
           />
           {t("cleanWorkLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("cleanWorkHint")} />
         </label>
         <label className="checkbox-line" title={t("cleanExtrasHint")}>
           <input
@@ -1804,7 +1829,7 @@ function App() {
             disabled={isRunning}
           />
           {t("cleanExtrasLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("cleanExtrasHint")} />
         </label>
         </div>
       </div>
@@ -1846,7 +1871,7 @@ function App() {
       )}
 
       {error && (
-        <div className="error-box">
+        <div className="error-box" role="alert">
           <strong>{t("errorPrefix")}</strong> {error}
         </div>
       )}
@@ -1898,7 +1923,7 @@ function App() {
               {t("queueLoadFile")}
             </button>
           )}
-          <button className="clear-button" onClick={handleClear} title={t("clearConfirm")}>
+          <button className="clear-button" onClick={handleClear}>
             {t("clearFields")}
           </button>
         </div>

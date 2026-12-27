@@ -51,12 +51,16 @@ The pipeline has six steps:
 
 ## Stack
 
-- **Interface**: Tauri v2 + React 18 + TypeScript + Vite — bilingual (PT-BR/EN, detects the system language and can be switched anytime from the header)
+- **Interface**: Tauri v2 + React 19 + TypeScript + Vite — bilingual (PT-BR/EN, detects the system language and can be switched anytime from the header)
 - **Format-writing core**: Rust (`rust-core`, crate `uskmaker_core`)
 - **AI pipeline**: Python (sidecar), with MMS_FA (torchaudio), WhisperX, Demucs, Mel-Band RoFormer, librosa, SwiftF0 and pyphen
 - **Architecture**: the frontend calls Rust (Tauri), which invokes the Python sidecar; Python exports an intermediate JSON (`song_data.json`) and Rust is the one that writes the final `.txt` from it.
 
 ## Requirements
+
+**To use it** (installer, stores, `.deb`/`.rpm`/AppImage): Windows 10/11 or Linux x86_64, internet the first time and plenty of free disk space (measured on an install with an NVIDIA GPU: the AI environment takes ~8 GB, and the models downloaded on first use add a few more GB). A GPU is optional but highly recommended (see below). **Python, ffmpeg, Node.js and Rust don't need to be installed**: the "Set up AI environment" button downloads what is missing.
+
+**To develop** (Option B):
 
 - **Python 3.12** (tested with 3.12.10)
 - **NVIDIA GPU with CUDA** — developed and tested on an RTX 4060 (8 GB VRAM). AMD GPUs work too, through ROCm: on Linux (tested on an RX 7800 XT) and on Windows with a Radeon RX 6000/7000/9000, through AMD's nightly builds (tested on an RX 6800 XT). It runs on CPU, but vocal separation and alignment get much slower.
@@ -76,8 +80,8 @@ winget install walterfr.USKMaker
 Or download the installer manually:
 
 1. Download the installer (`USKMaker_x.y.z_x64-setup.exe`) from the [Releases](https://github.com/walterfr/UltraStarKaraokeMaker/releases) page and install it normally.
-2. Open USKMaker and click **"Set up AI environment"**. It downloads Python 3.12 (via `uv`), a bundled ffmpeg (with libvorbis) and the AI libraries automatically, with a live progress bar (≈ 10–15 min the first time, ~2 GB, requires internet).
-3. That's it. On the first song, the AI models are downloaded automatically (~2 GB, first time only).
+2. Open USKMaker and click **"Set up AI environment"**. It downloads Python 3.12 (via `uv`), a bundled ffmpeg (with libvorbis) and the AI libraries automatically, with a live progress bar (from 10 min to 1 h the first time, depending on the connection; it downloads several GB, the PyTorch build for NVIDIA GPUs alone is ~2.7 GB; requires internet).
+3. That's it. On the first song, the AI models are downloaded automatically (a few GB, first time only; the step may look stuck while it downloads).
 
 Requirements: Windows 10/11 and (optional but highly recommended) an NVIDIA GPU — without one, processing runs on CPU, ~10 min per song. **Python and ffmpeg don't need to be installed by hand** — the button handles it.
 
@@ -136,10 +140,10 @@ npm run tauri dev
 4. Customize options as needed:
    - **Audio format:** choose between **OGG** (default) and **MP3**.
    - **Video resolution:** cap the downloaded video (defaults to **1080p** to avoid oversized 4K downloads).
-   - **Keep backing vocals:** isolates and mutes only the lead singer, keeping background harmonies in the instrumental track (requires *Backtrack* enabled).
+   - **Keep the backing vocals:** isolates and mutes only the lead singer, keeping background harmonies in the instrumental track (requires *Backtrack* enabled).
    - **The input is vocals only:** for a cappella or a vocal track exported from a project, skips the vocal separation (`--skip-separation` in the CLI). Applies to the current song only; the instrumental becomes silence, so backtrack, backing vocals and separate tracks are ignored.
    - **YouTube cookies:** for restricted videos that prompt for sign-in ("Sign in to confirm you're not a bot"), enable the option and select your browser.
-5. Choose the output folder and generate — the package is created in an `Artist - Title` subfolder (the UltraStar collection convention; point it at the game's `Songs` folder and you're done). To process several songs at once, use **+ Add to queue** and then **Generate queue**: they run one after another without reopening the app, with the AI models already loaded (from the second song on, alignment is much faster). Check **"Keep only the essentials"** to have the helper files (`.lrc`, `.log`, `.json`) deleted from each folder at the end of the queue — the package stays lean, but **without the review screen** (the `song_data.json` it reads is removed).
+5. Choose the output folder and generate — the package is created in an `Artist - Title` subfolder (the UltraStar collection convention; point it at the game's `Songs` folder and you're done). To process several songs at once, use **+ Add to queue** and then **Generate queue**: they run one after another without reopening the app, with the AI models already loaded (from the second song on, alignment is much faster). Check **"Essentials only"** to have the helper files (`.lrc`, `.log`, `.json`) deleted from each folder at the end of the queue — the package stays lean and still reviewable: when you open the `.txt` in Review, USKMaker recreates `song_data.json` (without the alignment confidence colors, which only generation measures).
 
 The resulting package contains the UltraStar `.txt`, the `.ogg`/`.mp3` audio, the `[CO].jpg` cover (when found) and, if requested, the `.mp4` video. It can be loaded in UltraStar Deluxe, UltraStar Play, or Vocaluxe.
 
@@ -158,6 +162,15 @@ The resulting package contains the UltraStar `.txt`, the `.ogg`/`.mp3` audio, th
 
 - **Languages without spaces (*scriptio continua*)**: USKMaker segments words and notes by spaces (` `). For songs in Japanese (Kanji/Kana) or Chinese, prefer pasting lyrics in **Romaji / Pinyin** with standard word spacing. If pasting in original characters, separate words/morae manually with spaces (*wakachigaki*), otherwise the entire line is treated as a single oversized note.
 - **Initial acoustic model download**: non-Latin scripts automatically trigger dedicated acoustic models in WhisperX (e.g. ~1.26 GB for Japanese). When running such a language for the first time, the download runs in the background during the *"Aligning lyrics with audio"* step and may appear frozen for a few minutes depending on your internet connection; subsequent songs will reuse the cached model on disk.
+
+## Common problems
+
+- **The first song looks stuck on a step:** the first time, the AI models are downloaded (a few GB). Watch the log; it won't download again next time.
+- **Header shows "⚠ GPU … running on CPU":** the installed PyTorch can't see the card. Click **Update AI tools** (rebuilds the environment with your GPU's PyTorch) and check the driver.
+- **YouTube asks you to sign in ("Sign in to confirm you're not a bot"):** under **YouTube cookies**, pick the browser where you are signed in to YouTube.
+- **Chorus without notes or "squeezed" lyrics:** the lyrics must spell out every repetition; "(2x)" and "[Chorus]" are not expanded (the app warns when you paste). An `.lrc` from another version of the song (live, remix) also misaligns: the app compares the duration and warns.
+- **Lines off time in the result:** use **Review alignment** and the keys `L` (next line to review), `H` (anchor the line start at the cursor) and **Realign with anchors**; generating again can also help, because vocal separation varies a little each time.
+- **Linux: setup stops asking for a compiler or ffmpeg:** install what it tells you (see Option A Linux) and click again.
 
 ## Project status
 
@@ -184,11 +197,11 @@ What changed in each version is in the [CHANGELOG](CHANGELOG.en.md). Installers 
 
 MIT. See the [LICENSE](LICENSE) file.
 
-> **Note on third-party models:** USKMaker's source code is licensed under the MIT License. The default forced-alignment acoustic model (`torchaudio.pipelines.MMS_FA`, by Meta AI), downloaded locally at runtime, has weights licensed under **[CC-BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)** (non-commercial use). For commercial use, run with `--aligner whisper`.
+> **Note on third-party models:** USKMaker's source code is licensed under the MIT License. The default forced-alignment acoustic model (`torchaudio.pipelines.MMS_FA`, by Meta AI), downloaded locally at runtime, has weights licensed under **[CC-BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)** (non-commercial use). For commercial use, run with `--aligner whisper` (command line only; the app always uses MMS_FA as the main aligner).
 
 ## Acknowledgements & Community
 
-Special thanks to everyone who contributed code, testing, bug reports, feature suggestions, and financial support to make version **1.0.0** possible!
+Special thanks to everyone who contributed code, testing, bug reports, feature suggestions, and financial support to make USKMaker possible!
 
 - **GitHub Contributors & Community**: [@osklu002](https://github.com/osklu002), [@DJ-Joel](https://github.com/DJ-Joel), [@Alejololer](https://github.com/Alejololer), [@angelrdgzrivero](https://github.com/angelrdgzrivero), [@mur1nu](https://github.com/mur1nu), and everyone who submitted issues, feedback, or starred the repository.
 - **Supporters & Donors**: Heartfelt gratitude to everyone supporting the project via GitHub Sponsors, Ko-fi, Buy Me a Coffee, and Pix. Your support keeps development independent and actively maintained.

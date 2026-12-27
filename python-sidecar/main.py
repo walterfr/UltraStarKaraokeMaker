@@ -1147,7 +1147,7 @@ def run_pipeline(
 
     # Dueto: cruza a caixa com as tags P1:/P2: da letra e avisa se divergirem
     # (as tags são sempre removidas do texto cantado, marque a caixa ou não).
-    tagged_lines = count_singer_tagged_lines(Path(lyrics_path))
+    tagged_lines = count_singer_tagged_lines(Path(lyrics_path)) if lyrics_path and Path(lyrics_path).is_file() else 0
     if duet and tagged_lines == 0:
         console.print(t("main.duet_no_tags"))
     elif tagged_lines > 0 and not duet:
@@ -1609,19 +1609,26 @@ def run_pipeline(
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="USKMaker - pipeline completa")
+    parser = argparse.ArgumentParser(
+        description="USKMaker: gera um chart UltraStar (.txt + áudio) a partir de uma música e da letra.",
+        epilog='Exemplo: python main.py --url "https://www.youtube.com/watch?v=..." '
+               '--lyrics letra.txt --title "Título" --artist "Artista" --language pt --out ./saida',
+    )
     parser.add_argument("--url", help="Link do YouTube")
     parser.add_argument("--file", help="Caminho de áudio local (mp3/wav/ogg/flac/m4a) ou vídeo (vira o #VIDEO)")
     parser.add_argument("--skip-separation", action="store_true",
                         help="A entrada já é voz isolada (a cappella/stem): pula a separação. "
                              "Instrumental vira silêncio; ignora --backtrack/--keep-harmonies/--with-stems")
-    parser.add_argument("--lyrics", required=True, help="Arquivo .txt com a letra (uma linha por frase)")
-    parser.add_argument("--title", required=True)
-    parser.add_argument("--artist", required=True)
-    parser.add_argument("--language", default="pt")
-    parser.add_argument("--out", default="./output_test")
+    parser.add_argument("--lyrics", default=None,
+                        help="Arquivo .txt com a letra (uma linha por frase). Sem ele, a letra é transcrita do áudio")
+    parser.add_argument("--title", required=True, help="Título da música (#TITLE)")
+    parser.add_argument("--artist", required=True, help="Artista (#ARTIST)")
+    parser.add_argument("--language", default="pt",
+                        help="Idioma CANTADO, código ISO 639-1 (pt, en, es, ...). Padrão: pt")
+    parser.add_argument("--out", default="./output_test",
+                        help="Pasta onde o pacote é criado (subpasta \"Artista - Título\"). Padrão: ./output_test")
     parser.add_argument("--bpm", type=float, default=None, help="BPM manual (recomendado após 1a rodada automática)")
-    parser.add_argument("--gap_ms", type=int, default=0, help="GAP manual em ms (ajustar após 1a rodada)")
+    parser.add_argument("--gap-ms", "--gap_ms", dest="gap_ms", type=int, default=0, help="GAP manual em ms (ajustar após 1a rodada)")
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"],
                         help="auto = usa CUDA se disponível, senão CPU")
     parser.add_argument("--with-video", action="store_true", help="Baixar e incluir o vídeo do YouTube no pacote")
@@ -1669,7 +1676,7 @@ if __name__ == "__main__":
     parser.add_argument("--max-video-resolution", type=int, default=0,
                         help="Teto de altura (px) do vídeo baixado com --with-video. 0 = sem limite")
     parser.add_argument("--transcribe", action="store_true",
-                        help="Transcrever automaticamente a letra pelo áudio com Whisper quando não fornecida")
+                        help="Transcreve a letra pelo áudio com Whisper, mesmo com --lyrics (sem --lyrics já transcreve)")
     # Idioma das mensagens do log (não confundir com --language, que é o
     # idioma CANTADO da música). Default pt = o log de sempre. Ver pipeline/i18n.py.
     parser.add_argument("--ui-lang", default="pt", choices=list(SUPPORTED_LANGS),

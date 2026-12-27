@@ -1,5 +1,6 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useI18n } from "../i18n";
+import { languageName } from "./languages";
 import type { PipelineResult } from "./types";
 
 // Quantas linhas suspeitas o resumo do fim da geração lista (o resto fica na Revisão).
@@ -70,8 +71,8 @@ export default function ResultSummary({ result }: { result: PipelineResult }) {
         {result.langWarning && (
           <div className="result-warning-banner">
             ⚠ {t("resultLangMismatch", {
-              chosen: result.langWarning.chosen,
-              detected: result.langWarning.detected,
+              chosen: languageName(result.langWarning.chosen),
+              detected: languageName(result.langWarning.detected),
               pct: Math.round(result.langWarning.pct),
             })}
           </div>

@@ -4,6 +4,24 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Não lançado]
+
+### Adicionado
+
+- **Revisão**: botão **1ª nota no cursor**, ao lado do GAP: desloca a música inteira para a primeira nota cantada começar no cursor de reprodução (pedido no Reddit).
+- **README**: seção **Problemas comuns** e requisitos separados entre "para usar" e "para desenvolver".
+
+### Corrigido
+
+- Clicar no **?** de ajuda de uma opção marcava ou desmarcava a caixa. Agora o **?** só mostra a ajuda e também é alcançável pelo teclado e pelo leitor de tela.
+- Os campos do formulário (link, título, artista, letra, idioma, BPM, pasta...) agora têm rótulo associado: clicar no texto foca o campo e o leitor de tela diz qual é.
+- O **Sobre** fecha com `Esc`. O erro de validação é anunciado ao leitor de tela.
+- O aviso de idioma no resultado mostrava códigos crus ("en", "pt") e dizia que a letra foi "transcrita" mesmo quando colada. Agora mostra o nome do idioma.
+- **Respeitar os tempos de linha do .lrc** (antes "Limites de linha pelo .lrc") fica desabilitada quando não há letra sincronizada. As opções que dependem de outra aparecem esmaecidas.
+- Na Revisão, os botões "Próxima flagrada" e "Próxima suspeita" viraram **Próxima nota duvidosa** e **Próxima linha a revisar**. "Precisão do alinhamento" virou **Modelo de reconhecimento (Whisper)**, com a ajuda explicando que o alinhamento principal não usa esse modelo.
+- CLI: `--lyrics` não é mais obrigatório (sem ele, a letra é transcrita do áudio). `--title`, `--artist`, `--language` e `--out` ganharam ajuda, há um exemplo no `--help` e `--gap-ms` vale junto com `--gap_ms`.
+- README: "Só o essencial" mantém o pacote revisável (o README dizia o contrário), React 19, tempo e tamanho do setup iguais aos da interface.
+
 ## [2.16.1] - 2026-12-26
 
 Correção para a primeira publicação na Snap Store.

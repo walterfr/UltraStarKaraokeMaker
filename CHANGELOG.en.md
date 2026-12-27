@@ -4,6 +4,24 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Unreleased]
+
+### Added
+
+- **Review**: **1st note to cursor** button, next to GAP: shifts the whole song so the first sung note starts at the playback cursor (requested on Reddit).
+- **README**: **Common problems** section, and requirements split into "to use it" and "to develop".
+
+### Fixed
+
+- Clicking an option's help **?** checked or unchecked the box. The **?** now only shows the help, and keyboard and screen reader users can reach it too.
+- The form fields (link, title, artist, lyrics, language, BPM, folder...) now have associated labels: clicking the text focuses the field and screen readers name it.
+- **About** closes with `Esc`. Validation errors are announced to screen readers.
+- The language warning in the result showed raw codes ("en", "pt") and said the lyrics were "transcribed" even when pasted. It now shows the language name.
+- **Keep the .lrc line timings** (formerly "Strict .lrc line boundaries") is disabled when there are no synced lyrics. Options that depend on another one appear dimmed.
+- In Review, "Next flagged" and "Next suspect" became **Next doubtful note** and **Next line to review**. "Alignment accuracy" became **Recognition model (Whisper)**, and its help explains that the main alignment does not use that model.
+- CLI: `--lyrics` is no longer required (without it, the lyrics are transcribed from the audio). `--title`, `--artist`, `--language` and `--out` got help texts, `--help` has an example, and `--gap-ms` works alongside `--gap_ms`.
+- README: "Essentials only" keeps the package reviewable (the README said the opposite), React 19, setup time and size matching the app.
+
 ## [2.16.1] - 2026-12-26
 
 Fix for the first Snap Store release.
