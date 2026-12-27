@@ -1,12 +1,14 @@
 name: uskmaker
 base: core22
 version: '2.1.0'
+license: MIT
 summary: AI-powered UltraStar Deluxe & YARG karaoke package generator
 description: |
   USKMaker generates ready-to-play UltraStar Deluxe, Vocaluxe, and YARG karaoke
-  packages from a YouTube link or local audio/video file using local AI models
-  (Demucs vocal separation, WhisperX / MMS syllable alignment, RMVPE / CREPE
-  pitch detection, and automatic BPM estimation).
+  packages from a YouTube link or local audio/video file, starting from the
+  lyrics you provide. Everything runs locally: Demucs vocal separation, CTC
+  forced alignment (MMS_FA) with Whisper as a fallback, SwiftF0 pitch detection
+  and automatic BPM estimation, plus a review screen to fix notes by hand.
 
 grade: stable
 confinement: strict
