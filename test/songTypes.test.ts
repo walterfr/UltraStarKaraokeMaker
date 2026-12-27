@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deriveVerses, type USSong } from "../src/review/songTypes.ts";
+import { beatDuration, beatToSec, deriveVerses, firstSungBeat, type USSong } from "../src/review/songTypes.ts";
 
 const duet: USSong = {
   title: "Demo", artist: "Demo", mp3_filename: "demo.ogg", bpm: 300, gap_ms: 0,
@@ -22,4 +22,20 @@ test("deriveVerses keeps duet singers and phrase breaks separate", () => {
   ]);
   assert.deepEqual(deriveVerses(duet, "(empty)", 1).map((v) => v.singer), [1, 1]);
   assert.deepEqual(deriveVerses(duet, "(empty)", 2).map((v) => v.singer), [2, 2]);
+});
+
+test("GAP pela 1ª nota: a nota que começa primeiro cai no cursor, mesmo fora de ordem", () => {
+  const song: USSong = {
+    ...duet,
+    bpm: 300,
+    gap_ms: 1000,
+    notes: [
+      { start_beat: 40, duration_beats: 2, pitch: 0, text: "b ", note_type: ":", singer: 2 },
+      { start_beat: 12, duration_beats: 2, pitch: 0, text: "a ", note_type: ":", singer: 1 },
+    ],
+  };
+  assert.equal(firstSungBeat(song), 12);
+  const cursor = 7.25;
+  song.gap_ms = Math.round((cursor - firstSungBeat(song) * beatDuration(song)) * 1000);
+  assert.ok(Math.abs(beatToSec(song, 12) - cursor) < 0.001);
 });

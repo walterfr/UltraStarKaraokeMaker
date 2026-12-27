@@ -75,6 +75,10 @@ export interface SaveResult {
 export function beatDuration(song: USSong): number {
   return 60 / (song.bpm * 4);
 }
+// Beat da nota que começa primeiro (em dueto as notas não vêm em ordem de tempo).
+export function firstSungBeat(song: USSong): number {
+  return song.notes.reduce((m, n) => Math.min(m, n.start_beat), Infinity);
+}
 export function beatToSec(song: USSong, beat: number): number {
   return song.gap_ms / 1000 + beat * beatDuration(song);
 }

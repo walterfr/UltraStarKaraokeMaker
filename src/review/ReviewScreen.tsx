@@ -51,6 +51,7 @@ import {
   approvedSettledForRows,
   approvedTimesForRows,
   buildTimingRows,
+  formatTime,
   formatTimeExact,
   parseApprovedMeta,
   parseTimeInput,
@@ -62,6 +63,7 @@ import {
   type SaveResult,
   beatDuration,
   beatToSec,
+  firstSungBeat,
   type Verse,
   deriveVerses,
 } from "./songTypes";
@@ -3189,6 +3191,18 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
             {step > 0 ? `+${step}` : step}
           </button>
         ))}
+        {song.notes.length > 0 && (
+          <button
+            className="gap-step"
+            title={t("revGapToPlayheadTitle", { time: formatTime(beatToSec(song, firstSungBeat(song))) })}
+            onClick={() => {
+              const at = audioRef.current?.currentTime ?? 0;
+              mutate((d) => void (d.gap_ms = Math.round((at - firstSungBeat(d) * beatDuration(d)) * 1000)));
+            }}
+          >
+            {t("revGapToPlayhead")}
+          </button>
+        )}
         <span className="toolbar-sep" />
         <button onClick={addNote} title={t("revAddNoteTitle")}>
           {t("revAddNote")}
