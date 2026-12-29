@@ -626,6 +626,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": ("[download] YouTube refused ({err}). This is usually temporary - trying "
                "once more..."),
     },
+    "download.not_a_video": {
+        "pt": "Este link é uma página de busca, playlist ou canal do YouTube, não um vídeo. Use o link do vídeo.",
+        "en": "This link is a YouTube search, playlist or channel page, not a video. Use the link of the video.",
+    },
     "download.failed": {
         "pt": ("Não consegui baixar {what} do YouTube. {detail} Se persistir, use o modo "
                "ARQUIVO LOCAL (baixe a música por fora e aponte o app para ela) ou atualize o "

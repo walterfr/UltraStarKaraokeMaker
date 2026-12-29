@@ -194,6 +194,7 @@ const STRINGS = {
 
     // ---- validação ----
     valNeedYoutube: "Informe o link do YouTube.",
+    valYoutubeList: "Este link é uma página de busca, playlist ou canal, não um vídeo. Abra o vídeo no YouTube e copie o link dele.",
     valNeedFile: "Selecione um arquivo de áudio/vídeo local.",
     valNeedLyrics: "Cole a letra da música.",
     lyricsWarningsConfirm: "A letra tem avisos:\n\n{warnings}\n\nGerar assim mesmo?",
@@ -681,6 +682,7 @@ const STRINGS = {
     verifyAlignmentHint: "Also runs Whisper on every song to check the alignment line by line. It does not change the note timings, it only improves the suspicious-line marks in the Review (finds about 80% of the wrong lines, versus 66% without it). Costs about 20 s more per song with a GPU, much more without one.",
 
     valNeedYoutube: "Enter the YouTube link.",
+    valYoutubeList: "This link is a search, playlist or channel page, not a video. Open the video on YouTube and copy its link.",
     valNeedFile: "Select a local audio/video file.",
     valNeedLyrics: "Paste the song lyrics.",
     lyricsWarningsConfirm: "The lyrics have warnings:\n\n{warnings}\n\nGenerate anyway?",

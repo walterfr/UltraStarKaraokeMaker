@@ -12,6 +12,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Corrigido
 
+- Um link de **busca, playlist ou canal do YouTube** é recusado na hora, com aviso para usar o link do vídeo. Antes o yt-dlp baixava todos os resultados e a fila não andava.
 - Letras em **polonês** são divididas em sílabas com o dicionário polonês em vez do português ("dzi-siaj", não "dzi-si-aj"): 71 de 75 palavras divididas à mão coincidem, antes eram 24.
 - **Revisão**: uma nota confirmada não conta mais como duvidosa por causa de um salto de pitch, então o contador pode chegar a zero.
 - **Revisão**: **Confirmar linha** também funciona sem nota selecionada: usa a linha sob o cursor de reprodução.

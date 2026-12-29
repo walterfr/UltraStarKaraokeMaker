@@ -44,6 +44,7 @@ import AboutDialog from "./app/AboutDialog";
 import LibraryDialog from "./app/LibraryDialog";
 import AssetPanel from "./app/AssetPanel";
 import QueuePanel from "./app/QueuePanel";
+import { isYoutubeListPage } from "./app/youtubeLink";
 import StepsCard, { STEP_KEYS } from "./app/StepsCard";
 import ResultSummary from "./app/ResultSummary";
 import { appWindow, useWindowState } from "./app/appWindow";
@@ -728,6 +729,7 @@ function App() {
   function validate(allowEmptyLyrics = false): { msg: string; field: string } | null {
     const fail = (key: Parameters<typeof t>[0], field: string) => ({ msg: t(key), field });
     if (sourceMode === "youtube" && !youtubeUrl.trim()) return fail("valNeedYoutube", "f-youtube");
+    if (sourceMode === "youtube" && isYoutubeListPage(youtubeUrl)) return fail("valYoutubeList", "f-youtube");
     if (sourceMode === "file" && !filePath.trim()) return fail("valNeedFile", "f-file");
     if (!lyricsText.trim() && !allowEmptyLyrics) return fail("valNeedLyrics", "f-lyrics");
     if (!title.trim()) return fail("valNeedTitle", "f-title");
