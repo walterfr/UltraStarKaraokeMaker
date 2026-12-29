@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Get cover** in the queue, in Review and in the package panel: pick an image from YouTube, iTunes or Deezer, paste a link or use a file. It becomes the cover and the background, and the notes do not change. The automatic search also checks the Polish iTunes store and, with no cover at all, uses the video thumbnail.
 - **macOS (Apple Silicon)**, built from source: `setup-sidecar.sh` sets up the AI environment, vocal separation runs on the Apple GPU (Metal/MPS) with fallback to CPU, and Tauri builds a `.app` with icon and microphone permission. Microphone and MIDI keyboard still to be verified. Windows and Linux are unchanged.
 
 ### Fixed

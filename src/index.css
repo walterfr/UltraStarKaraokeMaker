@@ -1781,3 +1781,49 @@ body { overflow: hidden; }
 .suspect-index .link-button {
   text-align: left;
 }
+
+/* The song name must stay readable next to the action links. */
+.queue-item { flex-wrap: wrap; row-gap: 0.15rem; }
+.queue-item .queue-name { min-width: 55%; }
+.queue-item .queue-actions { margin-left: auto; flex-wrap: wrap; }
+.queue-item .queue-actions .link-button { white-space: nowrap; }
+
+.cover-box {
+  background: #17171f;
+  border: 1px solid #33333f;
+  border-radius: 12px;
+  padding: 1.2rem 1.4rem;
+  width: min(820px, 94vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.cover-box h2 { margin: 0; font-size: 1.15rem; }
+.cover-row { display: flex; gap: 0.5rem; }
+.cover-row input { flex: 1; min-width: 0; }
+.cover-row button, .cover-foot button { white-space: nowrap; }
+.cover-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.6rem;
+  overflow-y: auto;
+  min-height: 180px;
+  align-content: start;
+}
+.cover-item {
+  padding: 4px;
+  background: #0d0d12;
+  border: 2px solid #33333f;
+  border-radius: 8px;
+  color: #b8b8c4;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.cover-item img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; margin-bottom: 4px; }
+.cover-item:hover, .cover-item:focus-visible { border-color: #4f8ef7; }
+.cover-item.chosen { border-color: #4caf7a; color: #8fe0b0; }
+.cover-foot { display: flex; gap: 0.5rem; align-items: center; }
+.cover-foot span { flex: 1; font-size: 0.85rem; }
+.cover-ok { color: #8fe0b0; }
+.cover-error { color: #f08a8a; }

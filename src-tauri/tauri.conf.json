@@ -34,6 +34,7 @@
       "../python-sidecar/fetch_netease_lyrics.py",
       "../python-sidecar/fetch_youtube_subs.py",
       "../python-sidecar/fetch_assets.py",
+      "../python-sidecar/pick_cover.py",
       "../python-sidecar/verify_setup.py",
       "../python-sidecar/requirements.txt",
       "../python-sidecar/pipeline/*.py",

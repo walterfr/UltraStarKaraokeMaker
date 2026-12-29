@@ -32,6 +32,7 @@ import {
 import { countLines, lineOf, nextSuspectLine, suspectLines, type LineRange } from "./suspectLines";
 import { useI18n } from "../i18n";
 import LyricTimingPanel from "./LyricTimingPanel";
+import CoverDialog, { type AppliedCover } from "../app/CoverDialog";
 import PianoKeyboard from "./PianoKeyboard";
 import ShortcutLegend from "./ShortcutLegend";
 import {
@@ -186,6 +187,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
+  const [showCover, setShowCover] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [saving, setSaving] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
@@ -2948,6 +2950,21 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
     }
   }
 
+  // The files are already on disk. The song in memory (and every undo step)
+  // must know the new names too, or the next save would drop the cover.
+  function handleCoverApplied(c: AppliedCover) {
+    const withCover = (s: USSong): USSong => ({
+      ...s, cover_filename: c.cover, background_filename: c.bg, cover_url: c.cover_url,
+    });
+    for (const stack of [historyRef, redoRef]) {
+      stack.current = stack.current.map((step) => JSON.stringify(withCover(JSON.parse(step))));
+    }
+    if (!songRef.current) return;
+    const next = withCover(songRef.current);
+    songRef.current = next;
+    setSong(next);
+  }
+
   async function handleClose() {
     if (dirty) {
       const leave = await ask(t("revConfirmDiscard"), { title: "USKMaker", kind: "warning" });
@@ -3016,6 +3033,9 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
         <div className="review-header-actions">
           <button className="secondary" onClick={handleClose}>
             {t("revClose")}
+          </button>
+          <button className="secondary" title={t("coverHint")} disabled={saving} onClick={() => { pausePlayback(); setShowCover(true); }}>
+            {t("coverButton")}
           </button>
           {onSendToForm && (
             <button
@@ -3455,6 +3475,16 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
       </div>
       </div>
       {!currentAudioFile && <div className="error-box">{t("revNoAudio")}</div>}
+
+      {showCover && (
+        <CoverDialog
+          dir={outDir}
+          artist={song.artist}
+          title={song.title}
+          onApplied={handleCoverApplied}
+          onClose={() => setShowCover(false)}
+        />
+      )}
 
       {showTiming && (
         <LyricTimingPanel

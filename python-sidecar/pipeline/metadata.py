@@ -421,18 +421,61 @@ def _itunes_search(artist: str, title: str) -> dict | None:
     cru da API), ou None. Sem autenticação; rate limit oficial é ~20 req/min,
     irrelevante para 1 chamada por música.
     """
-    try:
-        resp = requests.get(
-            "https://itunes.apple.com/search",
-            params={"term": f"{artist} {title}", "media": "music", "entity": "song", "limit": 5},
-            headers={"User-Agent": _USER_AGENT},
-            timeout=_HTTP_TIMEOUT,
-        )
-        resp.raise_for_status()
-        return _pick_itunes_result(resp.json().get("results") or [], artist, title)
-    except Exception as e:
-        print(t("metadata.itunes_failed", err=e))
+    # Default (US) store first, then the Polish one: many Polish releases are
+    # only listed there. The second store also accepts a shared credited artist.
+    for extra, pick in (({}, _pick_itunes_result), ({"country": "PL", "limit": 15}, _pick_shared_artist)):
+        try:
+            resp = requests.get(
+                "https://itunes.apple.com/search",
+                params={"term": f"{artist} {title}", "media": "music", "entity": "song", "limit": 5, **extra},
+                headers={"User-Agent": _USER_AGENT},
+                timeout=_HTTP_TIMEOUT,
+            )
+            resp.raise_for_status()
+            found = pick(resp.json().get("results") or [], artist, title)
+            if found:
+                return found
+        except Exception as e:
+            print(t("metadata.itunes_failed", err=e))
+    return None
+
+
+def _credited(s: str | None) -> list[str]:
+    return [n for n in (_norm(p) for p in re.split(r"[(),&]|\bx\b|\bfeat\b\.?|\bft\b\.?", s or "", flags=re.IGNORECASE)) if len(n) >= 4]
+
+
+def _pick_shared_artist(results: list[dict], artist: str, title: str) -> dict | None:
+    """Strict match first. Then the same title with at least one credited artist
+    in common ("Meskie Granie" ~ "Meskie Granie Orkiestra, Zalia & ...")."""
+    strict = _pick_itunes_result(results, artist, title)
+    if strict:
+        return strict
+    wanted = _credited(f"{artist}, {title}")
+    for r in results:
+        if _title_similar(r.get("trackName"), title) < 0.85:
+            continue
+        found = _credited(f"{r.get('artistName')}, {r.get('trackName')}")
+        names = [n for n in found if n != _norm(title)]
+        if any(f" {w} " in f" {f} " or f" {f} " in f" {w} " for w in wanted for f in names
+               if w != _norm(r.get("trackName"))):
+            return r
+    return None
+
+
+def _youtube_thumbnail(source_url: str | None) -> tuple[bytes, str] | None:
+    """Thumbnail of the source video: the last resort, so no song stays black."""
+    m = re.search(r"(?:v=|youtu\.be/|/shorts/|/embed/|/live/)([\w-]{11})", source_url or "")
+    if not m:
         return None
+    for name in ("maxresdefault", "hq720", "hqdefault"):
+        url = f"https://i.ytimg.com/vi/{m.group(1)}/{name}.jpg"
+        try:
+            resp = requests.get(url, headers={"User-Agent": _USER_AGENT}, timeout=_HTTP_TIMEOUT)
+            if resp.status_code == 200 and resp.content:
+                return resp.content, url
+        except Exception:
+            continue
+    return None
 
 
 def _pick_itunes_result(results: list[dict], artist: str, title: str) -> dict | None:
@@ -790,6 +833,7 @@ def fetch_metadata(
     out_cover_path: Path,
     use_network: bool = True,
     out_bg_path: Path | None = None,
+    source_url: str | None = None,
 ) -> SongMetadata:
     """
     Descobre metadados em cascata: primeiro tags embutidas, depois
@@ -863,6 +907,16 @@ def fetch_metadata(
             if artist_mbid and _fanarttv_fetch_background(artist_mbid, out_bg_path):
                 meta.background_path = out_bg_path
                 sources_used.append("fanart.tv")
+
+        # --- YouTube thumbnail: only when no source had a cover ---
+        if meta.cover_path is None:
+            thumb = _youtube_thumbnail(source_url)
+            if thumb and _save_cover_image(thumb[0], out_cover_path):
+                meta.cover_path, meta.cover_url = out_cover_path, thumb[1]
+                if (out_bg_path is not None and meta.background_path is None
+                        and _save_cover_image(thumb[0], out_bg_path, max_side=1280)):
+                    meta.background_path = out_bg_path
+                sources_used.append("youtube")
 
     meta.source = "+".join(sources_used) if sources_used else "nenhuma"
     return meta

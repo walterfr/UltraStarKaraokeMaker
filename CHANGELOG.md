@@ -8,6 +8,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Adicionado
 
+- **Baixar capa** na fila, na Revisão e no painel de pacote: escolha uma imagem do YouTube, iTunes ou Deezer, cole um link ou use um arquivo. Ela vira a capa e o fundo, e as notas não mudam. A busca automática também consulta a loja polonesa do iTunes e, sem nenhuma capa, usa a miniatura do vídeo.
 - **macOS (Apple Silicon)**, compilado a partir do código: o `setup-sidecar.sh` prepara o ambiente de IA, a separação vocal roda na GPU da Apple (Metal/MPS) com volta para a CPU, e o Tauri gera um `.app` com ícone e permissão de microfone. Microfone e teclado MIDI ainda por verificar. Windows e Linux não mudam.
 
 ### Corrigido

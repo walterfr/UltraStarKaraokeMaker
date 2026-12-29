@@ -225,3 +225,12 @@ def test_extract_embedded_cover_ogg_vorbis():
     dummy_mbp = DummyOggFile({"metadata_block_picture": [b64_pic]})
     assert _extract_embedded_cover_bytes(dummy_mbp) == fake_png
 
+
+
+def test_polish_store_accepts_a_shared_artist_but_not_another_song():
+    from pipeline.metadata import _pick_shared_artist as pick
+    r = [{"artistName": "O.N.A", "trackName": "Kiedy powiem sobie dość"},
+         {"artistName": "Męskie Granie Orkiestra", "trackName": "Kiedy powiem sobie dość (feat. Zalia)"}]
+    assert pick(r, "Męskie granie", "Kiedy powiem sobie dość") is r[1]
+    assert pick(r[:1], "Męskie granie", "Kiedy powiem sobie dość") is None
+    assert pick(r, "Męskie granie", "Nareszcie") is None

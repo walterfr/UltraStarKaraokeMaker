@@ -134,6 +134,20 @@ def main() -> int:
     return 0
 
 
+def _source_url(d: Path, txt: Path | None) -> str | None:
+    """YouTube link the package was made from (song_data.json, else #AUDIOURL)."""
+    try:
+        url = json.loads((d / "song_data.json").read_text(encoding="utf-8")).get("audio_url")
+        if url:
+            return url
+    except Exception:  # noqa: BLE001
+        pass
+    for line in (_read_chart(txt) if txt else "").splitlines():
+        if line.upper().startswith("#AUDIOURL:"):
+            return line.split(":", 1)[1].strip()
+    return None
+
+
 def _download(d: Path, artist: str, title: str, want: set, base: str,
               txt: Path | None, result: dict) -> None:
     # Capa e/ou fundo: fetch_metadata baixa a capa (MusicBrainz/CAA) e, com
@@ -146,6 +160,7 @@ def _download(d: Path, artist: str, title: str, want: set, base: str,
                 audio_path=_find_audio(d) or d,
                 artist=artist, title=title,
                 out_cover_path=cover_out, use_network=True, out_bg_path=bg_out,
+                source_url=_source_url(d, txt),
             )
             if "cover" in want and meta.cover_path and Path(meta.cover_path).exists():
                 result["cover"] = cover_out.name
@@ -154,6 +169,10 @@ def _download(d: Path, artist: str, title: str, want: set, base: str,
             elif "cover" in want:
                 result["errors"].append("cover: não encontrada")
             if "bg" in want:
+                # Same rule as the pipeline: without a 16:9 image the cover is the background.
+                if not meta.background_path and cover_out.exists():
+                    bg_out.write_bytes(cover_out.read_bytes())
+                    meta.background_path = bg_out
                 if meta.background_path and Path(meta.background_path).exists():
                     result["bg"] = bg_out.name
                     _upsert_header(txt, "BACKGROUND", bg_out.name) if txt else None
