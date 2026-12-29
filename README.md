@@ -104,6 +104,22 @@ Requisitos: Windows 10/11 e (opcional, mas muito recomendado) GPU NVIDIA — sem
 
 O script confere o compilador e o ffmpeg antes de tudo e, se faltar algum, mostra o comando de instalação da sua distribuição. Para rodá-lo num terminal em vez do botão: `bash /usr/lib/USKMaker/_up_/scripts/setup-sidecar.sh` (`.deb`/`.rpm`), ou `bash scripts/setup-sidecar.sh` a partir do repositório.
 
+### macOS (Apple Silicon) — compilar a partir do código
+
+Ainda não há pacote para macOS; compile o `.app` você mesmo. Testado num MacBook Air M4 (16 GB). Macs com Intel não são suportados.
+
+```bash
+xcode-select --install          # compilador, se ainda não tiver
+brew install node rust ffmpeg-full
+git clone https://github.com/walterfr/UltraStarKaraokeMaker.git
+cd UltraStarKaraokeMaker
+bash scripts/setup-sidecar.sh   # o mesmo que o botão "Configurar ambiente de IA"
+npm ci
+npx tauri build --bundles app   # src-tauri/target/release/bundle/macos/USKMaker.app
+```
+
+O `ffmpeg-full` é necessário porque o `ffmpeg` comum do Homebrew não tem `libvorbis`. A separação vocal (Demucs) roda na GPU da Apple via Metal (MPS) e volta para a CPU se falhar; `USKMAKER_NO_MPS=1` desliga. Todo o resto roda na CPU. **Verificação pendente no macOS:** microfone e teclado MIDI.
+
 ### Opção B — Ambiente de desenvolvimento
 
 #### 1. Sidecar Python

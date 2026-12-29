@@ -27,7 +27,9 @@ combinado do Demucs, que não foi testado/validado nesta troca.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -81,6 +83,17 @@ def _separate_with_roformer(
     return Stems(vocals=vocals, instrumental=instrumental)
 
 
+def _mps_available() -> bool:
+    if sys.platform != "darwin" or os.environ.get("USKMAKER_NO_MPS"):
+        return False
+    try:
+        import torch
+
+        return torch.backends.mps.is_available()
+    except Exception:
+        return False
+
+
 def separate_vocals(
     input_wav: Path,
     out_dir: Path,
@@ -96,6 +109,12 @@ def separate_vocals(
         )
 
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    # macOS (Apple Silicon): the rest of the pipeline runs on CPU, but Demucs
+    # can use the GPU through Metal. Any failure falls back to CPU below.
+    # USKMAKER_NO_MPS=1 turns it off.
+    if device == "cpu" and _mps_available():
+        device = "mps"
 
     cmd = [
         sys.executable, "-m", "demucs",  # sys.executable garante o Python do venv atual,
@@ -117,7 +136,14 @@ def separate_vocals(
     # escreve nas fronteiras de cada etapa - esses aqui dão granularidade
     # fina dentro da própria etapa 2.
     print(t("separate.diag_before", cmd=cmd), flush=True)
-    run_subprocess(cmd)
+    try:
+        run_subprocess(cmd)
+    except subprocess.CalledProcessError:
+        if device != "mps":
+            raise
+        print("Demucs failed on the Apple GPU (MPS) - retrying on CPU.", flush=True)
+        cmd[cmd.index("-d") + 1] = "cpu"
+        run_subprocess(cmd)
     print(t("separate.diag_after"), flush=True)
 
     # Demucs organiza a saída como: <out_dir>/<model>/<nome_do_arquivo>/vocals.wav e no_vocals.wav

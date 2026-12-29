@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **macOS (Apple Silicon)**, built from source: `setup-sidecar.sh` sets up the AI environment, vocal separation runs on the Apple GPU (Metal/MPS) with fallback to CPU, and Tauri builds a `.app` with icon and microphone permission. Microphone and MIDI keyboard still to be verified. Windows and Linux are unchanged.
+
 ### Fixed
 
 - **Polish** lyrics are split into syllables with the Polish dictionary instead of the Portuguese one ("dzi-siaj", not "dzi-si-aj"): 71 of 75 hand-split words match, up from 24.

@@ -6,6 +6,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+### Adicionado
+
+- **macOS (Apple Silicon)**, compilado a partir do código: o `setup-sidecar.sh` prepara o ambiente de IA, a separação vocal roda na GPU da Apple (Metal/MPS) com volta para a CPU, e o Tauri gera um `.app` com ícone e permissão de microfone. Microfone e teclado MIDI ainda por verificar. Windows e Linux não mudam.
+
 ### Corrigido
 
 - Letras em **polonês** são divididas em sílabas com o dicionário polonês em vez do português ("dzi-siaj", não "dzi-si-aj"): 71 de 75 palavras divididas à mão coincidem, antes eram 24.
