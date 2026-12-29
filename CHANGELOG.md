@@ -8,6 +8,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Adicionado
 
+- **Interface em polonês**: botão **PL** ao lado de PT e EN, incluindo as mensagens de erro. O log técnico fica em inglês.
 - **macOS (Apple Silicon)**, compilado a partir do código: o `setup-sidecar.sh` prepara o ambiente de IA, a separação vocal roda na GPU da Apple (Metal/MPS) com volta para a CPU, e o Tauri gera um `.app` com ícone e permissão de microfone. Microfone e teclado MIDI ainda por verificar. Windows e Linux não mudam.
 
 ### Corrigido

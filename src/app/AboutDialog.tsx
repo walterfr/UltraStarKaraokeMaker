@@ -66,7 +66,7 @@ export default function AboutDialog({
           <a href="https://buymeacoffee.com/walterfr" target="_blank" rel="noreferrer">
             Buy Me a Coffee
           </a>
-          {lang !== "en" && (
+          {lang === "pt" && (
             <>
               {" · "}
               <button className="link-button" onClick={onCopyPix}>

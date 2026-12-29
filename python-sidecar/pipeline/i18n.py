@@ -54,6 +54,8 @@ _current_lang = DEFAULT_LANG
 def normalize_lang(lang: str | None) -> str:
     """'pt', 'pt-BR', 'EN', 'en_US'... -> 'pt' ou 'en'. Qualquer outra coisa -> 'pt'."""
     code = (lang or "").strip().lower()
+    if code.startswith("pl"):
+        return "en"  # Polish interface: the technical log has no Polish text, English is the closest
     for supported in SUPPORTED_LANGS:
         if code.startswith(supported):
             return supported
