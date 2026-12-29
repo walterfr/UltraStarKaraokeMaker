@@ -4,6 +4,14 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Unreleased]
+
+### Fixed
+
+- **Polish** lyrics are split into syllables with the Polish dictionary instead of the Portuguese one ("dzi-siaj", not "dzi-si-aj"): 71 of 75 hand-split words match, up from 24.
+- **Review**: a confirmed note no longer counts as doubtful because of a pitch jump, so the counter can reach zero.
+- **Review**: **Confirm line** also works with no note selected: it takes the line under the playback cursor.
+
 ## [2.17.0] - 2026-12-27
 
 Interface reviewed after a first-time user evaluation: grouped options, accessible help and labels, Review opening at a suspect line and GAP from the first sung note.

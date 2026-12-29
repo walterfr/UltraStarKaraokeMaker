@@ -4,6 +4,14 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Unreleased]
+
+### Corrigido
+
+- Letras em **polonês** são divididas em sílabas com o dicionário polonês em vez do português ("dzi-siaj", não "dzi-si-aj"): 71 de 75 palavras divididas à mão coincidem, antes eram 24.
+- **Revisão**: uma nota confirmada não conta mais como duvidosa por causa de um salto de pitch, então o contador pode chegar a zero.
+- **Revisão**: **Confirmar linha** também funciona sem nota selecionada: usa a linha sob o cursor de reprodução.
+
 ## [2.17.0] - 2026-12-27
 
 Interface revista a partir da avaliação de um usuário novo: opções agrupadas, ajuda e rótulos acessíveis, Revisão aberta na linha suspeita e GAP pela 1ª nota cantada.

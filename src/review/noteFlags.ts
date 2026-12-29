@@ -77,6 +77,7 @@ function neighbor(notes: USNote[], i: number, step: 1 | -1, duet: boolean): USNo
 export function isPitchOutlier(notes: USNote[], i: number, duet: boolean): boolean {
   const n = notes[i];
   if (n.note_type === "F") return false; // freestyle não tem pitch significativo
+  if (n.source === "confirmed") return false; // checked by the user: must leave the doubtful count
   const prev = neighbor(notes, i, -1, duet);
   const next = neighbor(notes, i, 1, duet);
   if (!prev || !next) return false;

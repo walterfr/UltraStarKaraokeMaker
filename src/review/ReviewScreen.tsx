@@ -1797,8 +1797,16 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
   // Ctrl+Z; vai para o song_data.json ao salvar.
   const confirmSelectedLine = useCallback(() => {
     const s = songRef.current;
-    const sel = selectedRef.current;
-    if (!s || sel === null) return;
+    if (!s) return;
+    let sel = selectedRef.current;
+    if (sel === null) {
+      // No note selected: use the line under the time cursor (the highlighted one).
+      const now = audioRef.current?.currentTime ?? 0;
+      sel = 0;
+      for (let i = 0; i < s.notes.length; i++) {
+        if (beatToSec(s, s.notes[i].start_beat) <= now + 0.05) sel = i;
+      }
+    }
     const line = lineOf(s.notes.length, s.phrase_breaks_after_index, sel);
     if (!line) return;
     mutate((d) => {
@@ -3312,7 +3320,6 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
             <button
               className="jump-interpolated"
               onClick={confirmSelectedLine}
-              disabled={selected === null}
               title={t("revConfirmLineTitle")}
             >
               {t("revConfirmLine")}

@@ -103,6 +103,13 @@ def test_unmeasured_language_stays_on_pyphen():
     from pipeline import syllabify
     assert "sv" not in syllabify.TABLE_LANGS
 
+
+def test_polish_uses_its_own_dictionary():
+    assert split_word_syllables("śpiewamy", "pl") == ["śpie", "wa", "my"]
+    assert split_word_syllables("Dzisiaj,", "pl") == ["Dzi", "siaj,"]
+    assert split_word_syllables("oczy", "pl") == ["o", "czy"]
+
+
 def test_japanese_kana_splits_into_moras():
     assert split_word_syllables("どこまでも", "ja") == ["ど", "こ", "ま", "で", "も"]
     assert split_word_syllables("乗って", "ja") == ["乗っ", "て"]
