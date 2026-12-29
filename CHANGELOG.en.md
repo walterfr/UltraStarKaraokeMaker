@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Search lyrics** retries without the extras in the title ("(Official Video)", "feat.") when the exact query finds nothing, and lists **other versions of the lyrics** to choose from. Timings are only used when the artist and the duration match.
 - **macOS (Apple Silicon)**, built from source: `setup-sidecar.sh` sets up the AI environment, vocal separation runs on the Apple GPU (Metal/MPS) with fallback to CPU, and Tauri builds a `.app` with icon and microphone permission. Microphone and MIDI keyboard still to be verified. Windows and Linux are unchanged.
 
 ### Fixed

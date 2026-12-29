@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { fetch as httpFetch } from "@tauri-apps/plugin-http";
 import { version } from "../../package.json";
+import { cleanTitle, rankCandidates, type LyricsCandidate } from "./lyricsMatch";
 
 const CLIENT_ID = `USKMaker/${version} (https://github.com/walterfr/UltraStarKaraokeMaker)`;
 
@@ -141,6 +142,35 @@ export interface LyricsPick {
   timingFits: boolean;
   searchFailedStatus: number | null;
   known: number | null;
+  candidates: LyricsCandidate<LrclibTrack>[];
+}
+
+/// Loose LRCLIB search: free text with and without the artist, matched here.
+async function searchCandidates(artist: string, title: string, known: number | null) {
+  const name = cleanTitle(title);
+  const found = await Promise.all(
+    [`${artist.trim()} ${name}`, name].map(async (q) => {
+      try {
+        const r = await lrclibGet<LrclibTrack[]>("search", { q });
+        return r.ok && Array.isArray(r.data) ? r.data : [];
+      } catch {
+        return [];
+      }
+    }),
+  );
+  return rankCandidates(found.flat(), artist, title, known);
+}
+
+/// The timings of a candidate, only when they can belong to this recording.
+export function candidateTiming(c: LyricsCandidate<LrclibTrack>, known: number | null): string | null {
+  const lrc = c.track.syncedLyrics?.trim();
+  if (!lrc || c.level !== "song") return null;
+  if (known && c.track.duration && Math.abs(c.track.duration - known) > MAX_DURATION_DIFF_S) return null;
+  return lrcFitsAudio(lrc, known) ? lrc : null;
+}
+
+export function candidatePlain(c: LyricsCandidate<LrclibTrack>): string {
+  return c.track.plainLyrics?.trim() || lrcToPlain(c.track.syncedLyrics ?? "");
 }
 
 /// Escolhe a letra no LRCLIB (/api/get, depois /api/search) e, sem nada, na
@@ -314,6 +344,19 @@ export async function findLyrics(
     primary?.plainLyrics?.trim() ||
     (synced ? lrcToPlain(synced) : "");
 
+  // Loose search: fills in when the exact query found nothing, and always
+  // gives the user other versions to choose from.
+  const candidates = await searchCandidates(artist, title, known);
+  if (!plain && !synced) {
+    const songs = candidates.filter((c) => c.level === "song");
+    const best = songs.find((c) => candidateTiming(c, known)) ?? songs[0];
+    if (best) {
+      synced = candidateTiming(best, known);
+      plain = candidatePlain(best);
+    }
+  }
+  if (candidates.length) searchFailedStatus = null;
+
   // Se o LRCLIB não retornou letra (404, sem sincronia, erro HTTP 502/503 ou timeout),
   // tenta NetEase Cloud Music como fallback:
   if (!plain && !synced) {
@@ -345,5 +388,5 @@ export async function findLyrics(
     }
   }
 
-  return { primary, synced, plain, durationPickNote, timingFits, searchFailedStatus, known };
+  return { primary, synced, plain, durationPickNote, timingFits, searchFailedStatus, known, candidates };
 }

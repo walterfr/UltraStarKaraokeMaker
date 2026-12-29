@@ -1230,6 +1230,13 @@ button.active:focus-visible {
   color: #4f8ef7;
 }
 
+.lyrics-candidates { font-size: 0.8rem; color: #9a9aa8; margin: 0.2rem 0 0.4rem; }
+.lyrics-candidates summary { cursor: pointer; }
+.lyrics-candidates ul { list-style: none; margin: 0.3rem 0 0; padding: 0; max-height: 130px; overflow-y: auto; }
+.lyrics-candidates li { display: flex; justify-content: space-between; gap: 0.8rem; padding: 2px 0; }
+.lyrics-candidates li span { white-space: nowrap; }
+.lyrics-candidates .link-button { text-align: left; }
+
 .field-hint {
   color: #77778a;
   font-size: 0.75rem;

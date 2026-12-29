@@ -8,6 +8,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Adicionado
 
+- **Buscar letra** tenta de novo sem os extras do título ("(Official Video)", "feat.") quando a consulta exata não acha nada, e lista **outras versões da letra** para escolher. Os tempos só são usados quando o artista e a duração batem.
 - **macOS (Apple Silicon)**, compilado a partir do código: o `setup-sidecar.sh` prepara o ambiente de IA, a separação vocal roda na GPU da Apple (Metal/MPS) com volta para a CPU, e o Tauri gera um `.app` com ícone e permissão de microfone. Microfone e teclado MIDI ainda por verificar. Windows e Linux não mudam.
 
 ### Corrigido
