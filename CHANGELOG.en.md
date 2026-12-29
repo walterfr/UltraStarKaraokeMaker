@@ -8,11 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Get cover** in the queue, in Review and in the package panel: pick an image from YouTube, iTunes or Deezer, paste a link or use a file. It becomes the cover and the background, and the notes do not change. The automatic search also checks the Polish iTunes store and, with no cover at all, uses the video thumbnail.
+- **Get cover** in the queue, in Review and in the package panel: pick an image from YouTube, iTunes or Deezer, paste a link or use a file. It becomes the cover and the background, and the notes do not change. The automatic search also checks the iTunes store of the song language and, with no cover at all, uses the video thumbnail.
+- **Polish interface**: **PL** button next to PT and EN, including the error messages. The technical log stays in English.
+- **Search lyrics** retries without the extras in the title ("(Official Video)", "feat.") when the exact query finds nothing, and lists **other versions of the lyrics** to choose from. Timings are only used when the artist and the duration match.
 - **macOS (Apple Silicon)**, built from source: `setup-sidecar.sh` sets up the AI environment, vocal separation runs on the Apple GPU (Metal/MPS) with fallback to CPU, and Tauri builds a `.app` with icon and microphone permission. Microphone and MIDI keyboard still to be verified. Windows and Linux are unchanged.
 
 ### Fixed
 
+- A YouTube **search, playlist or channel** link is refused right away, with a note to use the video link. Before, yt-dlp downloaded every result and the queue never moved on.
 - **Polish** lyrics are split into syllables with the Polish dictionary instead of the Portuguese one ("dzi-siaj", not "dzi-si-aj"): 71 of 75 hand-split words match, up from 24.
 - **Review**: a confirmed note no longer counts as doubtful because of a pitch jump, so the counter can reach zero.
 - **Review**: **Confirm line** also works with no note selected: it takes the line under the playback cursor.

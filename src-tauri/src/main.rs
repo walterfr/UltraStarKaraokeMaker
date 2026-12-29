@@ -97,12 +97,55 @@ struct PipelineState {
 /// usuário" (informativo, azul) de erro real (vermelho).
 const CANCELLED_MSG: &str = "__CANCELADO__";
 
+/// Polish error messages. A key without a translation falls back to English.
+fn tr_pl(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "res_dir" => "Nie udało się znaleźć folderu zasobów programu.",
+        "code_missing" => "Brak kodu silnika AI w zasobach programu (zainstaluj USKMaker ponownie).",
+        "localappdata" => "Nie udało się znaleźć folderu danych użytkownika (brak ustawienia LOCALAPPDATA w Windows lub HOME w Linux).",
+        "env_not_setup" => "Środowisko AI nie jest jeszcze zainstalowane.\n\nUruchom raz skrypt '{script}' (w folderze instalacji USKMaker), aby zainstalować potrzebne składniki. Oczekiwana lokalizacja: {venv}",
+        "server_start" => "Błąd uruchamiania silnika AI działającego w tle: {err}",
+        "server_stdin" => "Nie udało się połączyć z wejściem (stdin) silnika AI.",
+        "server_send" => "Błąd wysyłania zadania do silnika AI: {err}",
+        "backup_failed" => "Ta piosenka ma już gotową paczkę, a nie udało się zrobić kopii zapasowej pliku '{path}': {err}\nNic nie zostało nadpisane. Jeśli plik jest otwarty w innym programie, zamknij go i spróbuj ponownie.",
+        "outdir_create" => "Błąd tworzenia folderu zapisu '{path}': {err}",
+        "write_lyrics" => "Błąd zapisu pliku z tekstem: {err}",
+        "write_synced" => "Błąd zapisu tekstu z czasami: {err}",
+        "need_source" => "Podaj link YouTube lub plik dźwiękowy z komputera.",
+        "job_serialize" => "Błąd przygotowania danych zadania: {err}",
+        "server_died" => "Silnik AI nieoczekiwanie zakończył działanie przed końcem pracy. Zobacz log w '{log}'.",
+        "pipeline_fail" => "Nie udało się utworzyć paczki: {err}\n(pełny log w '{log}' oraz w 'pipeline_debug.log').",
+        "read_json" => "Błąd odczytu pośredniego pliku JSON '{path}': {err}",
+        "write_txt_final" => "Błąd zapisu końcowego pliku .txt: {err}",
+        "cancel_fail" => "Błąd przerywania procesu: {err}",
+        "no_song_json" => "Nie znaleziono 'song_data.json' w '{path}'. Wybierz folder paczki utworzonej przez USKMaker (ten sam, który był folderem zapisu).",
+        "read_file" => "Błąd odczytu '{path}': {err}",
+        "json_serialize" => "Błąd przygotowania pliku song_data.json: {err}",
+        "overlap_warning" => "Nuty {a} (kończy się na beacie {aend}) i {b} (zaczyna się na beacie {bstart}) nakładają się",
+        "write_file" => "Błąd zapisu '{path}': {err}",
+        "write_txt_path" => "Błąd zapisu '{path}': {err}",
+        "open_folder" => "Błąd otwierania folderu: {err}",
+        "setup_spawn" => "Błąd uruchamiania instalacji: {err}",
+        "setup_failed" => "Instalacja nie powiodła się. Zobacz log w '{log}'.",
+        "read_tags" => "Błąd odczytu tagów pliku: {err}",
+        "fetch_assets" => "Błąd pobierania materiałów: {err}",
+        "fetch_assets_failed" => "Nie udało się pobrać materiałów (czy środowisko AI jest zainstalowane?): {err}",
+        "deps_missing" => "Środowisko AI jest niekompletne: brakuje bibliotek {mods} (instalacja nie została dokończona). Uruchom ponownie „Zainstaluj środowisko AI”.",
+        _ => return None,
+    })
+}
+
 /// Traduz as mensagens de erro que chegam à interface. O Rust não passa pelo
 /// i18n do frontend (i18n.tsx), então os templates PT/EN moram aqui. Os
 /// placeholders `{path}`/`{err}`/`{venv}`/`{log}`/`{script}` são preenchidos com
 /// `.replace()` no ponto de uso. `lang` vem do frontend ("pt" ou "en").
 fn tr(lang: &str, key: &str) -> &'static str {
-    let en = lang == "en";
+    if lang == "pl" {
+        if let Some(msg) = tr_pl(key) {
+            return msg;
+        }
+    }
+    let en = lang != "pt";
     match key {
         "res_dir" => if en { "Could not locate the app's resources folder." } else { "Não foi possível localizar a pasta de resources do app." },
         "code_missing" => if en { "Sidecar code not found in the app resources (reinstall USKMaker)." } else { "Código do sidecar não encontrado nos resources do app (reinstale o USKMaker)." },
@@ -887,7 +930,11 @@ async fn run_pipeline(
     let _ = tail_task.await;
 
     if job_status.get("status").and_then(|s| s.as_str()) != Some("ok") {
-        let fallback = if lang == "en" { "unknown sidecar error" } else { "erro desconhecido no sidecar" };
+        let fallback = match lang {
+            "pl" => "nieznany błąd silnika AI",
+            "en" => "unknown sidecar error",
+            _ => "erro desconhecido no sidecar",
+        };
         let msg = job_status
             .get("message")
             .and_then(|m| m.as_str())

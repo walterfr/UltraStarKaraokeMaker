@@ -80,7 +80,7 @@ export default function LyricTimingPanel({
   // player is actually running - if playback ends or is stopped elsewhere, the
   // button goes back to ▶ on its own.
   const [activeKey, setActiveKey] = useState<string | null>(null);
-  const comma = lang === "pt";
+  const comma = lang !== "en";
 
   const toggleFrom = (key: string, sec: number) => {
     if (activeKey === key && isPlaying) {

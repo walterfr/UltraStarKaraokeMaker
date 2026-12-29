@@ -54,6 +54,8 @@ _current_lang = DEFAULT_LANG
 def normalize_lang(lang: str | None) -> str:
     """'pt', 'pt-BR', 'EN', 'en_US'... -> 'pt' ou 'en'. Qualquer outra coisa -> 'pt'."""
     code = (lang or "").strip().lower()
+    if code.startswith("pl"):
+        return "en"  # Polish interface: the technical log has no Polish text, English is the closest
     for supported in SUPPORTED_LANGS:
         if code.startswith(supported):
             return supported
@@ -625,6 +627,10 @@ MESSAGES: dict[str, dict[str, str]] = {
                "mais uma vez..."),
         "en": ("[download] YouTube refused ({err}). This is usually temporary - trying "
                "once more..."),
+    },
+    "download.not_a_video": {
+        "pt": "Este link é uma página de busca, playlist ou canal do YouTube, não um vídeo. Use o link do vídeo.",
+        "en": "This link is a YouTube search, playlist or channel page, not a video. Use the link of the video.",
     },
     "download.failed": {
         "pt": ("Não consegui baixar {what} do YouTube. {detail} Se persistir, use o modo "
