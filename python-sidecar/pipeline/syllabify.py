@@ -35,6 +35,9 @@ _dic: pyphen.Pyphen | None = None
 _LANG_DICTS = {
     "en": ("en_US", 2, 2),
     "sv": ("sv", 1, 2),
+    # Polish: pt_BR splits it badly ("dzi-si-aj"). On 75 hand-split words:
+    # identical split pt_BR 24, pl_PL 71. Left 1 is needed for "o-czy", "u-li-ca".
+    "pl": ("pl_PL", 1, 2),
 }
 _dic_cache: dict[str, pyphen.Pyphen] = {}
 
