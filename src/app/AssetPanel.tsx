@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "../i18n";
 import type { PackageAnalysis } from "./types";
+import CoverButton from "./CoverButton";
 
 // Painel de análise do pacote escolhido: sugere baixar capa/fundo/vídeo que
 // faltam e abre o editor de notas, inclusive para charts importados do .txt.
@@ -10,6 +11,7 @@ export default function AssetPanel({
   fetchingAssets,
   onDownloadMissing,
   onEditNotes,
+  onCoverApplied,
   onClose,
 }: {
   analysis: PackageAnalysis & { dir: string };
@@ -17,6 +19,7 @@ export default function AssetPanel({
   fetchingAssets: boolean;
   onDownloadMissing: () => void;
   onEditNotes: () => void;
+  onCoverApplied: () => void;
   onClose: () => void;
 }) {
   const { t, lang } = useI18n();
@@ -43,6 +46,7 @@ export default function AssetPanel({
             {fetchingAssets ? t("assetDownloading") : t("assetDownloadMissing", { list: missing.join(", ") })}
           </button>
         )}
+        <CoverButton dir={analysis.dir} artist={analysis.artist} title={analysis.title} onApplied={onCoverApplied} />
         <button className="secondary" onClick={onEditNotes}>
           {t("assetEditNotes")}
         </button>

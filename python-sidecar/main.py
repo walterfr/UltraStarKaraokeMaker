@@ -1361,6 +1361,8 @@ def run_pipeline(
         out_cover_path=cover_path,
         use_network=True,
         out_bg_path=bg_path,
+        source_url=url,
+        language=language,
     )
     debug_log(
         f"ETAPA 5 - concluída. fonte={metadata.source} ano={metadata.year} "
@@ -1372,7 +1374,7 @@ def run_pipeline(
         year=metadata.year or "—",
         genre=metadata.genre or "—",
         cover=t("main.word_yes") if metadata.cover_path else t("main.word_no"),
-        bg=("fanart.tv" if metadata.background_path
+        bg=(("YouTube" if "youtube" in metadata.source else "fanart.tv") if metadata.background_path
             else t("main.word_cover") if metadata.cover_path else t("main.word_no")),
     ))
 

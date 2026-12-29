@@ -225,3 +225,28 @@ def test_extract_embedded_cover_ogg_vorbis():
     dummy_mbp = DummyOggFile({"metadata_block_picture": [b64_pic]})
     assert _extract_embedded_cover_bytes(dummy_mbp) == fake_png
 
+
+
+def test_polish_store_accepts_a_shared_artist_but_not_another_song():
+    from pipeline.metadata import _pick_shared_artist as pick
+    r = [{"artistName": "O.N.A", "trackName": "Kiedy powiem sobie dość"},
+         {"artistName": "Męskie Granie Orkiestra", "trackName": "Kiedy powiem sobie dość (feat. Zalia)"}]
+    assert pick(r, "Męskie granie", "Kiedy powiem sobie dość") is r[1]
+    assert pick(r[:1], "Męskie granie", "Kiedy powiem sobie dość") is None
+    assert pick(r, "Męskie granie", "Nareszcie") is None
+
+
+def test_itunes_store_follows_the_song_language(monkeypatch):
+    from pipeline import metadata as m
+    assert [m.itunes_country(x) for x in ("pl", "Polish", "pt-BR", "ja", "en", "", None)] == [
+        "PL", "PL", "BR", "JP", None, None, None]
+    asked = []
+
+    class Empty:
+        def raise_for_status(self): pass
+        def json(self): return {"results": []}
+
+    monkeypatch.setattr(m.requests, "get", lambda url, params, **kw: asked.append(params.get("country")) or Empty())
+    for lang in ("pt", "en"):
+        m._itunes_search("Banda Inventada", "Cancao Teste", lang)
+    assert asked == [None, "BR", None]

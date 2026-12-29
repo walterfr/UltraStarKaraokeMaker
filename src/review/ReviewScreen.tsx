@@ -32,6 +32,8 @@ import {
 import { countLines, lineOf, nextSuspectLine, suspectLines, type LineRange } from "./suspectLines";
 import { useI18n } from "../i18n";
 import LyricTimingPanel from "./LyricTimingPanel";
+import CoverButton from "../app/CoverButton";
+import type { AppliedCover } from "../app/CoverDialog";
 import PianoKeyboard from "./PianoKeyboard";
 import ShortcutLegend from "./ShortcutLegend";
 import {
@@ -2948,6 +2950,21 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
     }
   }
 
+  // The files are already on disk. The song in memory (and every undo step)
+  // must know the new names too, or the next save would drop the cover.
+  function handleCoverApplied(c: AppliedCover) {
+    const withCover = (s: USSong): USSong => ({
+      ...s, cover_filename: c.cover, background_filename: c.bg, cover_url: c.cover_url,
+    });
+    for (const stack of [historyRef, redoRef]) {
+      stack.current = stack.current.map((step) => JSON.stringify(withCover(JSON.parse(step))));
+    }
+    if (!songRef.current) return;
+    const next = withCover(songRef.current);
+    songRef.current = next;
+    setSong(next);
+  }
+
   async function handleClose() {
     if (dirty) {
       const leave = await ask(t("revConfirmDiscard"), { title: "USKMaker", kind: "warning" });
@@ -3017,6 +3034,14 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
           <button className="secondary" onClick={handleClose}>
             {t("revClose")}
           </button>
+          <CoverButton
+            dir={outDir}
+            artist={song.artist}
+            title={song.title}
+            disabled={saving}
+            onOpen={pausePlayback}
+            onApplied={handleCoverApplied}
+          />
           {onSendToForm && (
             <button
               className="secondary"

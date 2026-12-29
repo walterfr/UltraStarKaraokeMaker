@@ -1382,6 +1382,7 @@ function App() {
         fetchingAssets={fetchingAssets}
         onDownloadMissing={downloadMissingAssets}
         onEditNotes={() => { setReviewDir(analysis.dir); setAnalysis(null); }}
+        onCoverApplied={() => setAnalysis({ ...analysis, hasCover: true, hasBg: true })}
         onClose={() => { setAnalysis(null); setAssetMsg(null); }}
       />
     );

@@ -8,6 +8,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Adicionado
 
+- **Baixar capa** na fila, na Revisão e no painel de pacote: escolha uma imagem do YouTube, iTunes ou Deezer, cole um link ou use um arquivo. Ela vira a capa e o fundo, e as notas não mudam. A busca automática também consulta a loja do iTunes do idioma da música e, sem nenhuma capa, usa a miniatura do vídeo.
 - **Interface em polonês**: botão **PL** ao lado de PT e EN, incluindo as mensagens de erro. O log técnico fica em inglês.
 - **Buscar letra** tenta de novo sem os extras do título ("(Official Video)", "feat.") quando a consulta exata não acha nada, e lista **outras versões da letra** para escolher. Os tempos só são usados quando o artista e a duração batem.
 - **macOS (Apple Silicon)**, compilado a partir do código: o `setup-sidecar.sh` prepara o ambiente de IA, a separação vocal roda na GPU da Apple (Metal/MPS) com volta para a CPU, e o Tauri gera um `.app` com ícone e permissão de microfone. Microfone e teclado MIDI ainda por verificar. Windows e Linux não mudam.

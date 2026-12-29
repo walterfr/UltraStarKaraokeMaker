@@ -325,3 +325,64 @@ pub async fn fetch_package_assets(
         tr(&lang, "fetch_assets_failed").replace("{err}", err.trim())
     })
 }
+
+/// Runs `pick_cover.py` (network only, no AI) and returns its JSON.
+async fn run_pick_cover(
+    app: &tauri::AppHandle,
+    args: &[&str],
+    lang: &str,
+    yt_cookies_browser: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let (code_dir, python_exe) = resolve_sidecar(app, lang)?;
+    let mut cmd = Command::new(&python_exe);
+    cmd.arg(code_dir.join("pick_cover.py")).args(args);
+    if let Some(b) = yt_cookies_browser.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
+        cmd.env(YT_COOKIES_ENV, b);
+    }
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let output = cmd.output().await.map_err(|e| tr_err(lang, "fetch_assets", &e))?;
+    serde_json::from_str(String::from_utf8_lossy(&output.stdout).trim()).map_err(|_| {
+        let err = String::from_utf8_lossy(&output.stderr);
+        tr(lang, "fetch_assets_failed").replace("{err}", err.trim())
+    })
+}
+
+/// Cover candidates (YouTube, iTunes, Deezer) for the picker.
+#[tauri::command]
+pub async fn search_covers(
+    app: tauri::AppHandle,
+    dir: String,
+    query: String,
+    lang: String,
+    yt_cookies_browser: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let query = format!("--query={query}");
+    run_pick_cover(&app, &["search", "--out-dir", &dir, &query], &lang, yt_cookies_browser).await
+}
+
+/// Makes the chosen image (link or file) the cover and background of a package.
+#[tauri::command]
+pub async fn apply_cover(app: tauri::AppHandle, dir: String, image: String, lang: String) -> Result<serde_json::Value, String> {
+    let image = format!("--image={image}");
+    run_pick_cover(&app, &["apply", "--out-dir", &dir, &image], &lang, None).await
+}
+
+/// Opens Google Images in the browser. The address is built here, so the
+/// window can only open this search and nothing else.
+#[tauri::command]
+pub fn open_image_search(query: String, lang: String) -> Result<(), String> {
+    open_google(&query, "&udm=2", &lang)
+}
+
+fn open_google(query: &str, extra: &str, lang: &str) -> Result<(), String> {
+    let encoded: String = query
+        .bytes()
+        .map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect();
+    crate::platform::open_folder_command(&format!("https://www.google.com/search?q={encoded}{extra}"))
+        .spawn()
+        .map_err(|e| tr_err(lang, "open_folder", &e))?;
+    Ok(())
+}
