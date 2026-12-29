@@ -1,8 +1,7 @@
-import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n, StrKey } from "../i18n";
 import type { QueueItem } from "./types";
-import CoverDialog from "./CoverDialog";
+import CoverButton from "./CoverButton";
 
 // Fila de músicas: estado de cada item e as ações da fila (o processamento
 // em série continua em App.tsx).
@@ -32,7 +31,6 @@ export default function QueuePanel({
   onRemove: (id: number) => void;
 }) {
   const { t, lang } = useI18n();
-  const [coverFor, setCoverFor] = useState<QueueItem | null>(null);
   return (
     <div className="queue-panel">
       <div className="queue-head">
@@ -96,9 +94,7 @@ export default function QueuePanel({
                   >
                     {t("queueReview")}
                   </button>
-                  <button className="link-button" onClick={() => setCoverFor(it)}>
-                    {t("coverButton")}
-                  </button>
+                  <CoverButton className="link-button" dir={it.result.outDir} artist={it.artist} title={it.title} />
                   <button className="link-button" onClick={() => invoke("open_folder", { path: it.result!.outDir, lang })}>
                     {t("queueOpen")}
                   </button>
@@ -128,14 +124,6 @@ export default function QueuePanel({
           </li>
         ))}
       </ul>
-      {coverFor?.result && (
-        <CoverDialog
-          dir={coverFor.result.outDir}
-          artist={coverFor.artist}
-          title={coverFor.title}
-          onClose={() => setCoverFor(null)}
-        />
-      )}
     </div>
   );
 }

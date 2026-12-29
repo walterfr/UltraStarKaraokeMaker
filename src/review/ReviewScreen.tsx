@@ -32,7 +32,8 @@ import {
 import { countLines, lineOf, nextSuspectLine, suspectLines, type LineRange } from "./suspectLines";
 import { useI18n } from "../i18n";
 import LyricTimingPanel from "./LyricTimingPanel";
-import CoverDialog, { type AppliedCover } from "../app/CoverDialog";
+import CoverButton from "../app/CoverButton";
+import type { AppliedCover } from "../app/CoverDialog";
 import PianoKeyboard from "./PianoKeyboard";
 import ShortcutLegend from "./ShortcutLegend";
 import {
@@ -187,7 +188,6 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
-  const [showCover, setShowCover] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [saving, setSaving] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
@@ -3034,9 +3034,14 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
           <button className="secondary" onClick={handleClose}>
             {t("revClose")}
           </button>
-          <button className="secondary" title={t("coverHint")} disabled={saving} onClick={() => { pausePlayback(); setShowCover(true); }}>
-            {t("coverButton")}
-          </button>
+          <CoverButton
+            dir={outDir}
+            artist={song.artist}
+            title={song.title}
+            disabled={saving}
+            onOpen={pausePlayback}
+            onApplied={handleCoverApplied}
+          />
           {onSendToForm && (
             <button
               className="secondary"
@@ -3475,16 +3480,6 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
       </div>
       </div>
       {!currentAudioFile && <div className="error-box">{t("revNoAudio")}</div>}
-
-      {showCover && (
-        <CoverDialog
-          dir={outDir}
-          artist={song.artist}
-          title={song.title}
-          onApplied={handleCoverApplied}
-          onClose={() => setShowCover(false)}
-        />
-      )}
 
       {showTiming && (
         <LyricTimingPanel
