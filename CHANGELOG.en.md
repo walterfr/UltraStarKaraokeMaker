@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A YouTube **search, playlist or channel** link is refused right away, with a note to use the video link. Before, yt-dlp downloaded every result and the queue never moved on.
 - **Polish** lyrics are split into syllables with the Polish dictionary instead of the Portuguese one ("dzi-siaj", not "dzi-si-aj"): 71 of 75 hand-split words match, up from 24.
 - **Review**: a confirmed note no longer counts as doubtful because of a pitch jump, so the counter can reach zero.
 - **Review**: **Confirm line** also works with no note selected: it takes the line under the playback cursor.

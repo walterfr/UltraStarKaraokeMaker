@@ -20,11 +20,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from .i18n import t
 from .proc_utils import ffmpeg_exe, ffprobe_exe, run_subprocess, yt_cookies_browser
@@ -186,6 +188,19 @@ def _yt_dlp_base_cmd() -> list[str]:
     return base
 
 
+def ensure_single_video(url: str) -> None:
+    """Refuses YouTube pages that list many videos (search results, playlist,
+    channel): yt-dlp would download all of them and the queue would never move.
+    Mirrors src/app/youtubeLink.ts."""
+    parts = urlparse(url if re.match(r"https?://", url, re.IGNORECASE) else f"https://{url}")
+    host = (parts.hostname or "").lower()
+    if host != "youtube.com" and not host.endswith(".youtube.com"):
+        return
+    if parse_qs(parts.query).get("v") or re.match(r"/(shorts|embed|live|v|clip)/[^/]+", parts.path):
+        return
+    raise RuntimeError(t("download.not_a_video"))
+
+
 def download_from_youtube(url: str, out_dir: Path) -> Path:
     """
     Baixa SÓ o áudio (melhor qualidade) de um vídeo do YouTube e converte
@@ -194,6 +209,7 @@ def download_from_youtube(url: str, out_dir: Path) -> Path:
 
     Retorna o caminho do arquivo .wav gerado.
     """
+    ensure_single_video(url)
     out_dir.mkdir(parents=True, exist_ok=True)
     # Nome FIXO ("audio.wav"), não "%(title)s.%(ext)s". BUG REAL achado por
     # relato de usuário (Todilo, issue #12, 04/08/2026): com nome por título,
@@ -256,6 +272,7 @@ def download_from_youtube_with_video(url: str, out_dir: Path, max_resolution: in
 
     Retorna SourceAudio com audio_wav E video_path preenchidos.
     """
+    ensure_single_video(url)
     out_dir.mkdir(parents=True, exist_ok=True)
     # Basename FIXO ("video.*"), não "%(title)s.*" - mesmo bug real do
     # download_from_youtube (ver comentário lá): "arquivo mais recente por
