@@ -387,7 +387,7 @@ fn open_google(query: &str, extra: &str, lang: &str) -> Result<(), String> {
         .bytes()
         .map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") })
         .collect();
-    crate::platform::open_folder_command(&format!("https://www.google.com/search?q={encoded}{extra}"))
+    crate::platform::open_url_command(&format!("https://www.google.com/search?q={encoded}{extra}"))
         .spawn()
         .map_err(|e| tr_err(lang, "open_folder", &e))?;
     Ok(())

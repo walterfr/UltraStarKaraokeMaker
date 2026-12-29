@@ -156,6 +156,32 @@ fn appimage_env_fixes(get: impl Fn(&str) -> Option<String>) -> Vec<(&'static str
     fixes
 }
 
+/// Comando que abre uma URL no navegador padrão do sistema.
+/// No Windows, usa `rundll32 url.dll,FileProtocolHandler` em vez de
+/// `explorer` (que abria o Explorador de Arquivos para URLs com `%20`/`&`).
+pub fn open_url_command(url: &str) -> Command {
+    let (program, args) = open_url_args(url);
+    let mut cmd = Command::new(program);
+    cmd.args(args);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    for (k, v) in appimage_env_fixes(|k| std::env::var(k).ok()) {
+        match v {
+            Some(v) => cmd.env(k, v),
+            None => cmd.env_remove(k),
+        };
+    }
+    cmd
+}
+
+fn open_url_args(url: &str) -> (&'static str, Vec<String>) {
+    if cfg!(windows) {
+        ("rundll32", vec!["url.dll,FileProtocolHandler".into(), url.into()])
+    } else {
+        (open_folder_program(), vec![url.into()])
+    }
+}
+
 fn open_folder_program() -> &'static str {
     if cfg!(windows) {
         "explorer"
@@ -260,6 +286,19 @@ mod tests {
             // grupo (-pgid), não só o processo
             assert_eq!(prog, "kill");
             assert_eq!(args, ["-KILL", "--", "-1234"]);
+        }
+    }
+
+    #[test]
+    fn open_url_usa_rundll32_no_windows() {
+        let url = "https://www.google.com/search?q=site%3Aletras.mus.br";
+        let (prog, args) = open_url_args(url);
+        if cfg!(windows) {
+            assert_eq!(prog, "rundll32");
+            assert_eq!(args, ["url.dll,FileProtocolHandler", url]);
+        } else {
+            assert_eq!(prog, open_folder_program());
+            assert_eq!(args, [url]);
         }
     }
 
