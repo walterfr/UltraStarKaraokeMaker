@@ -4,7 +4,9 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
-## [Unreleased]
+## [2.18.0] - 2026-12-29
+
+macOS (Apple Silicon) support, Polish interface, cover picker dialog, and improvements to lyrics search and YouTube link validation.
 
 ### Added
 
