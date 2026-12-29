@@ -376,6 +376,12 @@ pub fn open_image_search(query: String, lang: String) -> Result<(), String> {
     open_google(&query, "&udm=2", &lang)
 }
 
+/// Opens a Google search limited to one lyrics site; the user copies the lyrics.
+#[tauri::command]
+pub fn open_lyrics_search(query: String, site: String, lang: String) -> Result<(), String> {
+    open_google(&format!("site:{site} {query}"), "", &lang)
+}
+
 fn open_google(query: &str, extra: &str, lang: &str) -> Result<(), String> {
     let encoded: String = query
         .bytes()

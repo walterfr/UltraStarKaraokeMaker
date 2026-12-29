@@ -226,3 +226,28 @@ export function suggestLanguage(selected: string, lyrics: string): string | null
   if (d.script !== "latin" && d.script === selectedScript && !SEPARABLE_SCRIPTS.has(d.script)) return null;
   return d.code;
 }
+
+// A title is too short for the word count above, so only signs that settle it
+// alone: letters of that alphabet, or a frequent word no other list has.
+const TITLE_LETTERS: [string, RegExp][] = [
+  ["pl", /[ąęłńśźż]/u],
+  ["pt", /ã|õe/u],
+];
+
+/** Language of a song from its title and artist, or null when they do not tell. */
+export function detectTitleLanguage(title: string, artist = ""): string | null {
+  for (const text of [title, artist]) {
+    const lower = text.normalize("NFC").toLowerCase();
+    if (VIETNAMESE.test(lower)) return null;
+    const hit = TITLE_LETTERS.find(([, letters]) => letters.test(lower));
+    if (hit) return hit[0];
+  }
+  const own = latinWords(title).filter((w) => w.length >= 4 && WORD_WEIGHT.get(w) === 1);
+  const codes = new Set(own.map((w) => Object.keys(STOPWORD_SETS).find((code) => STOPWORD_SETS[code].has(w))!));
+  return codes.size === 1 ? [...codes][0] : null;
+}
+
+/** Best guess for the song: its lyrics, then its title, then the chosen language. */
+export function songLanguage(selected: string, lyrics: string, title: string, artist: string): string {
+  return detectLyricsLanguage(lyrics)?.code ?? detectTitleLanguage(title, artist) ?? selected;
+}
