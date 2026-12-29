@@ -3,7 +3,7 @@
 // Os textos são frases escritas para o teste, não letras de verdade.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detectLyricsLanguage, suggestLanguage } from "../src/langDetect.ts";
+import { detectLyricsLanguage, detectTitleLanguage, songLanguage, suggestLanguage } from "../src/langDetect.ts";
 
 const EN = `I walk the road at night and you are on my mind
 I know that we can never stop, it's all we have
@@ -106,4 +106,21 @@ test("says nothing when unsure", () => {
 test("ignores .lrc timestamps, section tags and duet markers", () => {
   const tagged = SV.split("\n").map((l, i) => `[00:${10 + i}.00]P1: ${l}`).join("\n");
   assert.equal(detectLyricsLanguage(`[Refräng]\n${tagged}`)?.code, "sv");
+});
+
+test("a title gives the language only when it settles it", () => {
+  assert.equal(detectTitleLanguage("Tańcz ze mną"), "pl");
+  assert.equal(detectTitleLanguage("Tylko raz"), "pl");
+  assert.equal(detectTitleLanguage("Canção Inventada"), "pt");
+  assert.equal(detectTitleLanguage("Minha rua"), "pt");
+  for (const title of ["Hello", "As It Was", "Garçon", "Mañana", "Đêm này", ""]) {
+    assert.notEqual(detectTitleLanguage(title), "pl", title);
+    assert.notEqual(detectTitleLanguage(title), "pt", title);
+  }
+});
+
+test("song language: lyrics, then title, then the chosen one", () => {
+  assert.equal(songLanguage("pl", EN, "Tańcz", ""), "en");
+  assert.equal(songLanguage("en", "", "Tańcz", ""), "pl");
+  assert.equal(songLanguage("pt", "", "Hello", ""), "pt");
 });

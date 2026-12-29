@@ -29,6 +29,7 @@ The application makes outbound network requests only when explicitly directed by
 - **Audio/Video Download (yt-dlp):** If you provide a YouTube URL, media is fetched directly from YouTube servers to your computer. YouTube's privacy policy applies to those interactions.
 - **Lyrics Search (LRCLIB, NetEase):** If you click "Search lyrics", requests containing song title and artist name are sent to public lyrics databases to retrieve text and timestamps.
 - **Metadata & Cover Art (MusicBrainz, Cover Art Archive, iTunes, Deezer, Fanart.tv):** Song titles and artist names are queried against public metadata databases to fetch release year, genre, and album artwork. When none of them has a cover, the thumbnail of the source YouTube video is downloaded.
+- **Search Tekstowo / Letras:** Opens a Google search with the artist and title in your own browser, only when you click it.
 - **Get cover:** The text in the search box is sent to iTunes, Deezer and YouTube to list images. An image link you paste is downloaded from the site it points to. "Search Google" opens the search in your own browser.
 - **Hugging Face Model Downloads:** On first run for specific acoustic models, weights are downloaded directly from Hugging Face repositories.
 - **Application Updates:** The application checks the official GitHub repository (`github.com/walterfr/UltraStarKaraokeMaker`) for new releases.

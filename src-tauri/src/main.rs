@@ -1330,6 +1330,7 @@ fn main() {
             tools::search_covers,
             tools::apply_cover,
             tools::open_image_search,
+            tools::open_lyrics_search,
             package::load_song,
             package::save_song,
             package::export_song_midi,

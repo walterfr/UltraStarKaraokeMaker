@@ -11,7 +11,9 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import ReviewScreen from "./review/ReviewScreen";
 import { useI18n, StrKey } from "./i18n";
 import { isApprovedLrc } from "./review/lrcTiming";
-import { suggestLanguage } from "./langDetect";
+import { songLanguage, suggestLanguage } from "./langDetect";
+import { lyricsSiteFor } from "./app/lyricsSites";
+import { cleanTitle } from "./app/lyricsMatch";
 import {
   findLyrics,
   LRC_HARD_MARGIN_S,
@@ -115,6 +117,10 @@ function App() {
   const [language, setLanguage] = useState(saved.language ?? "pt");
   // Idioma que a letra parece ter, quando é outro que o escolhido (null = sem aviso).
   const suggestedLanguage = useMemo(() => suggestLanguage(language, lyricsText), [language, lyricsText]);
+  const lyricsSite = useMemo(
+    () => lyricsSiteFor(songLanguage(language, lyricsText, title, artist)),
+    [language, lyricsText, title, artist],
+  );
   const [bpm, setBpm] = useState("");
   // Tom fixo: transpõe o pacote N semitons. Por-música (não persiste): cada
   // faixa tem seu tom, guardar entre gerações transporia a próxima sem querer.
@@ -692,6 +698,11 @@ function App() {
     setLyricsSearchMsg(synced
       ? { kind: "ok", text: t("lyricsFoundSynced") }
       : { kind: "warn", text: t("lyricsFoundPlain") });
+  }
+
+  function openLyricsSite(domain: string) {
+    invoke("open_lyrics_search", { query: `${artist.trim()} ${cleanTitle(title)}`.trim(), site: domain, lang })
+      .catch((err) => setLyricsSearchMsg({ kind: "err", text: String(err) }));
   }
 
   // Legenda do vídeo como letra: mesmo destino da busca do LRCLIB e, como
@@ -1600,6 +1611,16 @@ function App() {
           <button className="mini-button" onClick={searchLyrics} disabled={isRunning || lyricsSearching}>
             {lyricsSearching ? <><span className="spinner" /> {t("searchingLyrics")}</> : t("searchLyrics")}
           </button>
+          {lyricsSite && (
+            <button
+              className="mini-button"
+              title={t("lyricsSiteHint", { site: lyricsSite.name })}
+              onClick={() => openLyricsSite(lyricsSite.domain)}
+              disabled={isRunning || !title.trim()}
+            >
+              {t("lyricsSiteButton", { site: lyricsSite.name })}
+            </button>
+          )}
           {sourceMode === "youtube" && youtubeUrl.trim() && (
             <button className="mini-button" title={t("ytSubsHint")} onClick={applyYoutubeSubs} disabled={isRunning || lyricsSearching}>
               {t("ytSubsButton")}
