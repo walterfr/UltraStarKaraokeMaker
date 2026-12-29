@@ -134,18 +134,26 @@ def main() -> int:
     return 0
 
 
-def _source_url(d: Path, txt: Path | None) -> str | None:
-    """YouTube link the package was made from (song_data.json, else #AUDIOURL)."""
-    try:
-        url = json.loads((d / "song_data.json").read_text(encoding="utf-8")).get("audio_url")
-        if url:
-            return url
-    except Exception:  # noqa: BLE001
-        pass
+def _package_value(d: Path, txt: Path | None, field: str, header: str) -> str | None:
+    """A song_data.json field, or the matching .txt header when it is not there."""
+    with contextlib.suppress(OSError, ValueError, AttributeError):
+        value = json.loads((d / "song_data.json").read_text(encoding="utf-8")).get(field)
+        if value:
+            return str(value)
     for line in (_read_chart(txt) if txt else "").splitlines():
-        if line.upper().startswith("#AUDIOURL:"):
+        if line.upper().startswith(f"#{header}:"):
             return line.split(":", 1)[1].strip()
     return None
+
+
+def _source_url(d: Path, txt: Path | None) -> str | None:
+    """YouTube link the package was made from."""
+    return _package_value(d, txt, "audio_url", "AUDIOURL")
+
+
+def _language(d: Path, txt: Path | None) -> str | None:
+    """Language of the package: "pl" when written by us, "Polish" by others."""
+    return _package_value(d, txt, "language", "LANGUAGE")
 
 
 def _download(d: Path, artist: str, title: str, want: set, base: str,
@@ -160,7 +168,7 @@ def _download(d: Path, artist: str, title: str, want: set, base: str,
                 audio_path=_find_audio(d) or d,
                 artist=artist, title=title,
                 out_cover_path=cover_out, use_network=True, out_bg_path=bg_out,
-                source_url=_source_url(d, txt),
+                source_url=_source_url(d, txt), language=_language(d, txt),
             )
             if "cover" in want and meta.cover_path and Path(meta.cover_path).exists():
                 result["cover"] = cover_out.name

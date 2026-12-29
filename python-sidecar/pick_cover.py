@@ -31,9 +31,9 @@ sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 import requests  # noqa: E402
 
-from fetch_assets import _base_name, _find_chart_txt, _source_url, _update_json, _upsert_header  # noqa: E402
+from fetch_assets import _base_name, _find_chart_txt, _language, _source_url, _update_json, _upsert_header  # noqa: E402
 from pipeline.download import _yt_dlp_base_cmd  # noqa: E402
-from pipeline.metadata import _save_cover_image, _youtube_thumbnail  # noqa: E402
+from pipeline.metadata import _save_cover_image, _youtube_thumbnail, itunes_country  # noqa: E402
 
 _HEADERS = {"User-Agent": "Mozilla/5.0"}
 _TIMEOUT = 15
@@ -64,9 +64,11 @@ def _from_youtube(query: str) -> list[dict]:
     return [_youtube_item(e["id"], e.get("title") or "") for e in entries if len(e.get("id") or "") == 11]
 
 
-def _from_itunes(query: str) -> list[dict]:
+def _from_itunes(query: str, language: str | None = None) -> list[dict]:
+    country = itunes_country(language)
     resp = requests.get("https://itunes.apple.com/search", headers=_HEADERS, timeout=_TIMEOUT,
-                        params={"term": query, "country": "PL", "media": "music", "entity": "song", "limit": 8})
+                        params={"term": query, "media": "music", "entity": "song", "limit": 8,
+                                **({"country": country} if country else {})})
     resp.raise_for_status()
     return [{"source": "iTunes", "label": f"{r.get('artistName')} - {r.get('trackName')}",
              "url": r["artworkUrl100"].replace("100x100", "1200x1200"),
@@ -98,12 +100,14 @@ def _safe(fn, *args):
 
 def search(d: Path, query: str) -> dict:
     items: list[dict] = []
-    own = _YT_ID.search(_source_url(d, _find_chart_txt(d)) or "")
+    txt = _find_chart_txt(d)
+    own = _YT_ID.search(_source_url(d, txt) or "")
     if own:
         items.append(_youtube_item(own.group(1), "", source="own"))
     if query.strip():
         with ThreadPoolExecutor(3) as pool:
-            jobs = [pool.submit(_safe, f, query) for f in (_from_itunes, _from_deezer, _from_youtube)]
+            jobs = [pool.submit(_safe, _from_itunes, query, _language(d, txt)),
+                    pool.submit(_safe, _from_deezer, query), pool.submit(_safe, _from_youtube, query)]
             for job in jobs:
                 items += job.result() or []
     unique = list({i["thumb_url"]: i for i in reversed(items)}.values())[::-1]
@@ -116,7 +120,7 @@ def search(d: Path, query: str) -> dict:
             old.unlink()
 
     def preview(item: dict) -> dict | None:
-        path = cache / (hashlib.sha1(item["thumb_url"].encode()).hexdigest() + ".jpg")
+        path = cache / (hashlib.sha1(item["thumb_url"].encode(), usedforsecurity=False).hexdigest() + ".jpg")
         data = _safe(_get, item.pop("thumb_url"))
         if not data or not _save_cover_image(data, path, max_side=320):
             return None

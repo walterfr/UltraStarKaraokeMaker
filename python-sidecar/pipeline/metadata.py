@@ -57,6 +57,7 @@ from PIL import Image
 
 from .align import _fold_accents, _normalize_line
 from .i18n import t
+from .syllable_tables import LANG_NAMES
 
 # User-Agent honesto e identificável, como o MusicBrainz exige. Inclui uma
 # forma de contato (o repositório) - é assim que projetos sérios se
@@ -415,15 +416,37 @@ def _caa_download_cover(release_mbid: str, out_cover_path: Path) -> tuple[Path, 
 # Fonte 3: iTunes Search API (sem chave; capa + ano + gênero numa resposta)
 # ---------------------------------------------------------------------------
 
-def _itunes_search(artist: str, title: str) -> dict | None:
+# Song language -> iTunes store with the local catalogue. Languages spoken in
+# many countries point to one large market. The default (US) store is always
+# asked too, so English and unknown languages need no entry.
+_ITUNES_COUNTRY = {
+    "pt": "BR", "es": "ES", "fr": "FR", "de": "DE", "it": "IT", "pl": "PL", "nl": "NL",
+    "sv": "SE", "no": "NO", "nn": "NO", "da": "DK", "fi": "FI", "cs": "CZ", "sk": "SK",
+    "hu": "HU", "ro": "RO", "el": "GR", "tr": "TR", "ru": "RU", "uk": "UA", "he": "IL",
+    "ja": "JP", "ko": "KR", "zh": "TW", "hi": "IN", "id": "ID", "vi": "VN", "th": "TH",
+}
+_LANG_CODES = {name: code for code, name in LANG_NAMES.items() if code != "nn"}
+
+
+def itunes_country(language: str | None) -> str | None:
+    """Store for a language ("pl", "pt-BR", "Polish"), or None for the default one."""
+    lang = re.split(r"[-_]", (language or "").strip().lower())[0]
+    return _ITUNES_COUNTRY.get(_LANG_CODES.get(lang, lang))
+
+
+def _itunes_search(artist: str, title: str, language: str | None = None) -> dict | None:
     """
     Busca a faixa no iTunes e retorna o primeiro resultado plausível (dict
     cru da API), ou None. Sem autenticação; rate limit oficial é ~20 req/min,
     irrelevante para 1 chamada por música.
     """
-    # Default (US) store first, then the Polish one: many Polish releases are
-    # only listed there. The second store also accepts a shared credited artist.
-    for extra, pick in (({}, _pick_itunes_result), ({"country": "PL", "limit": 15}, _pick_shared_artist)):
+    # Default (US) store first, then the one of the song language: many local
+    # releases are only listed there. It also accepts a shared credited artist.
+    country = itunes_country(language)
+    stores = [({}, _pick_itunes_result)]
+    if country:
+        stores.append(({"country": country, "limit": 15}, _pick_shared_artist))
+    for extra, pick in stores:
         try:
             resp = requests.get(
                 "https://itunes.apple.com/search",
@@ -473,8 +496,8 @@ def _youtube_thumbnail(source_url: str | None) -> tuple[bytes, str] | None:
             resp = requests.get(url, headers={"User-Agent": _USER_AGENT}, timeout=_HTTP_TIMEOUT)
             if resp.status_code == 200 and resp.content:
                 return resp.content, url
-        except Exception:
-            continue
+        except requests.RequestException as e:
+            print(f"[metadata] {name}: {e}")
     return None
 
 
@@ -492,12 +515,13 @@ def _pick_itunes_result(results: list[dict], artist: str, title: str) -> dict | 
     return matching[0] if matching else None
 
 
-def _itunes_fill(meta: SongMetadata, artist: str, title: str, out_cover_path: Path) -> bool:
+def _itunes_fill(meta: SongMetadata, artist: str, title: str, out_cover_path: Path,
+                 language: str | None = None) -> bool:
     """
     Preenche capa/ano/gênero que ainda faltem em `meta` a partir do iTunes.
     Retorna True se usou algo da fonte.
     """
-    result = _itunes_search(artist, title)
+    result = _itunes_search(artist, title, language)
     if not result:
         return False
 
@@ -834,6 +858,7 @@ def fetch_metadata(
     use_network: bool = True,
     out_bg_path: Path | None = None,
     source_url: str | None = None,
+    language: str | None = None,
 ) -> SongMetadata:
     """
     Descobre metadados em cascata: primeiro tags embutidas, depois
@@ -848,6 +873,7 @@ def fetch_metadata(
                 definida. Sem chave ou sem arte, fica None (o main.py cai no
                 fallback de reaproveitar a capa como background).
     use_network: se False, usa só as tags embutidas (modo offline).
+    language: idioma da música; escolhe a loja do iTunes consultada.
     """
     meta = _extract_embedded(audio_path, out_cover_path)
     sources_used: list[str] = ["arquivo"] if meta.source == "arquivo" else []
@@ -878,7 +904,7 @@ def fetch_metadata(
 
         # --- iTunes (capa 600x600 + ano + gênero, sem chave) ---
         if _missing_something():
-            if _itunes_fill(meta, artist, title, out_cover_path):
+            if _itunes_fill(meta, artist, title, out_cover_path, language):
                 sources_used.append("itunes")
 
         # --- Deezer (capa 1000px, sem chave) ---

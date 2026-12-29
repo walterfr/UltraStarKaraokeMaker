@@ -736,8 +736,9 @@ button.danger:hover {
 }
 .queue-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.15rem 0.6rem;
   padding: 0.35rem 0.5rem;
   border-radius: 6px;
   background: #1b1b24;
@@ -1790,7 +1791,6 @@ body { overflow: hidden; }
 }
 
 /* The song name must stay readable next to the action links. */
-.queue-item { flex-wrap: wrap; row-gap: 0.15rem; }
 .queue-item .queue-name { min-width: 55%; }
 .queue-item .queue-actions { margin-left: auto; flex-wrap: wrap; }
 .queue-item .queue-actions .link-button { white-space: nowrap; }

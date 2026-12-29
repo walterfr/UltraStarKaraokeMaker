@@ -59,3 +59,13 @@ def test_pasted_links(monkeypatch):
     assert pick_cover.load_image(link) == (b"https://a.pl/b.jpg", "https://a.pl/b.jpg")
     monkeypatch.setattr(pick_cover, "_youtube_thumbnail", lambda url: (b"yt", "thumb"))
     assert pick_cover.load_image("https://youtu.be/lP2dnpRbEmE") == (b"yt", "thumb")
+
+
+def test_language_comes_from_the_package(tmp_path):
+    d = _package(tmp_path)
+    txt = d / "y - x.txt"
+    assert pick_cover._language(d, txt) is None
+    txt.write_text("#LANGUAGE:Polish\n" + CHART, encoding="utf-8")
+    assert pick_cover._language(d, txt) == "Polish"
+    (d / "song_data.json").write_text('{"language": "pt"}', encoding="utf-8")
+    assert pick_cover._language(d, txt) == "pt"

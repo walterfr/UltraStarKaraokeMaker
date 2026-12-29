@@ -1362,6 +1362,7 @@ def run_pipeline(
         use_network=True,
         out_bg_path=bg_path,
         source_url=url,
+        language=language,
     )
     debug_log(
         f"ETAPA 5 - concluída. fonte={metadata.source} ano={metadata.year} "
