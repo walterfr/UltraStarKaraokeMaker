@@ -51,7 +51,7 @@ The pipeline has six steps:
 
 ## Stack
 
-- **Interface**: Tauri v2 + React 19 + TypeScript + Vite — bilingual (PT-BR/EN, detects the system language and can be switched anytime from the header)
+- **Interface**: Tauri v2 + React 19 + TypeScript + Vite — in Portuguese, English and Polish (detects the system language and can be switched anytime from the header)
 - **Format-writing core**: Rust (`rust-core`, crate `uskmaker_core`)
 - **AI pipeline**: Python (sidecar), with MMS_FA (torchaudio), WhisperX, Demucs, Mel-Band RoFormer, librosa, SwiftF0 and pyphen
 - **Architecture**: the frontend calls Rust (Tauri), which invokes the Python sidecar; Python exports an intermediate JSON (`song_data.json`) and Rust is the one that writes the final `.txt` from it.

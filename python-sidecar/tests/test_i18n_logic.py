@@ -75,6 +75,10 @@ def test_normaliza_idioma(entrada, esperado):
     assert get_ui_lang() == esperado
 
 
+def test_polish_interface_gets_the_english_log():
+    assert normalize_lang("pl") == "en"
+
+
 def test_idioma_desconhecido_cai_no_portugues():
     set_ui_lang("fr")
     assert t("main.step1") == MESSAGES["main.step1"]["pt"]
