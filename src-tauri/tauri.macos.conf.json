@@ -1,7 +1,8 @@
 {
   "bundle": {
     "targets": [
-      "app"
+      "app",
+      "dmg"
     ],
     "createUpdaterArtifacts": false,
     "category": "Music",

@@ -1,0 +1,91 @@
+name: Build macOS package
+
+# Compila o USKMaker para macOS Apple Silicon (arm64, .dmg) e deixa o pacote
+# disponível como artefato da execução - o equivalente macOS do build-linux.yml.
+# Os alvos vêm do src-tauri/tauri.macos.conf.json (assinatura ad-hoc "-").
+#
+# Como no Windows e Linux, o sidecar Python NÃO é empacotado: o app instala o
+# ambiente de IA na primeira execução, via setup-sidecar.sh.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "feature/**"
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Rust (stable)
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - name: Cache das dependências Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - name: Instalar dependências do front-end
+        run: npm ci
+
+      - name: Build do front-end (dist)
+        run: npm run build
+
+      - name: Testes do rust-core
+        run: cargo test --manifest-path rust-core/Cargo.toml
+
+      - name: Build do pacote (.dmg)
+        run: |
+          unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+          npm run tauri build
+
+      - name: Publicar o pacote como artefato
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: USKMaker-macos-arm64
+          path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Extrair notas da versão do CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $ver = $tag.TrimStart('v')
+          $pt = [System.IO.File]::ReadAllText("CHANGELOG.md", [System.Text.Encoding]::UTF8)
+          $en = [System.IO.File]::ReadAllText("CHANGELOG.en.md", [System.Text.Encoding]::UTF8)
+          $pat = "(?ms)^##\s+\[$([regex]::Escape($ver))\].*?(?=^##\s+\[|\Z)"
+          $notes = @()
+          if ($pt -match $pat) { $notes += $Matches[0].Trim() }
+          if ($en -match $pat) { $notes += "---`n`n" + $Matches[0].Trim() }
+          if (-not $notes.Count) { $notes += "Release USKMaker v$ver" }
+          $notesStr = ($notes -join "`n`n")
+          [System.IO.File]::WriteAllText("release-notes.md", $notesStr, [System.Text.UTF8Encoding]::new($false))
+
+      - name: Anexar .dmg ao Release do GitHub
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          name: USKMaker ${{ github.ref_name }}
+          body_path: release-notes.md
+          files: src-tauri/target/release/bundle/dmg/*.dmg

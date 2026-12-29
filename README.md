@@ -104,9 +104,16 @@ Requisitos: Windows 10/11 e (opcional, mas muito recomendado) GPU NVIDIA — sem
 
 O script confere o compilador e o ffmpeg antes de tudo e, se faltar algum, mostra o comando de instalação da sua distribuição. Para rodá-lo num terminal em vez do botão: `bash /usr/lib/USKMaker/_up_/scripts/setup-sidecar.sh` (`.deb`/`.rpm`), ou `bash scripts/setup-sidecar.sh` a partir do repositório.
 
-### macOS (Apple Silicon) — compilar a partir do código
+### macOS (Apple Silicon)
 
-Ainda não há pacote para macOS; compile o `.app` você mesmo. Testado num MacBook Air M4 (16 GB). Macs com Intel não são suportados.
+A partir da próxima release após a `v2.18.0`, um `.dmg` para Apple Silicon (`arm64`) será anexado ao GitHub Releases (Macs com Intel não são suportados). Como o pacote não é assinado com conta Apple Developer, o Gatekeeper bloqueia na primeira abertura — depois de arrastar o app para `Aplicativos`, rode uma vez no Terminal:
+
+```bash
+brew install ffmpeg-full
+xattr -cr /Applications/USKMaker.app
+```
+
+Para compilar a partir do código (testado num MacBook Air M4, 16 GB):
 
 ```bash
 xcode-select --install          # compilador, se ainda não tiver
