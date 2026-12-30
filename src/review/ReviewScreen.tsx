@@ -34,6 +34,8 @@ import { useI18n } from "../i18n";
 import LyricTimingPanel from "./LyricTimingPanel";
 import CoverButton from "../app/CoverButton";
 import type { AppliedCover } from "../app/CoverDialog";
+import { useVoiceCurve } from "./useVoiceCurve";
+import { drawVoiceCurve } from "./voiceCurve";
 import PianoKeyboard from "./PianoKeyboard";
 import ShortcutLegend from "./ShortcutLegend";
 import {
@@ -708,6 +710,10 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
   }, [micCalibrating, changeMicLatency, t]);
 
   // ------------------------------------------------------------- desenho
+  const voice = useVoiceCurve(outDir, song, vocalsPath, lang);
+  const voiceRef = useRef(voice.shown);
+  voiceRef.current = voice.shown;
+
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     const s = songRef.current;
@@ -951,6 +957,17 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
     }
     ctx.setLineDash([]);
 
+    // --- voz medida, por baixo das notas ---
+    if (voiceRef.current) {
+      const { curve, offset } = voiceRef.current;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, laneTop, w, laneH);
+      ctx.clip();
+      drawVoiceCurve(ctx, curve, offset, { start, end: visibleEnd, semitoneH, xOf, yOf: (p) => yOfPitch(p) + semitoneH / 2 });
+      ctx.restore();
+    }
+
     // --- notas ---
     ctx.font = "11px system-ui";
     ctx.textBaseline = "middle";
@@ -1181,6 +1198,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
   const lineShape = song ? `${song.notes.length}|${song.phrase_breaks_after_index.join(",")}` : "";
   useEffect(() => setAnchors({}), [lineShape]);
   useEffect(() => draw(), [anchors, draw]);
+  useEffect(() => draw(), [voice.show, voice.state, draw]);
   suspectLinesRef.current = suspect.lines;
 
   // Linhas da tabela "Tempos da letra": cada linha do .lrc do LRCLIB ao lado
@@ -3298,6 +3316,15 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
         >
           {repitching ? t("revRepitchRunning") : t("revRepitchButton")}
         </button>
+        <label className="checkbox-line" title={t(voice.show && voice.state === "none" ? "curveNone" : "curveHint")}>
+          <input
+            type="checkbox"
+            checked={voice.show}
+            disabled={voice.show && voice.state === "none"}
+            onChange={(e) => voice.setShow(e.target.checked)}
+          />
+          {t(voice.show && voice.state === "busy" ? "curveBusy" : "curveLabel")}
+        </label>
         <button onClick={anchorSelectedLine} disabled={selected === null} title={t("revAnchorTitle")}>
           {t("revAnchor")}
         </button>

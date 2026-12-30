@@ -55,6 +55,7 @@ from pipeline.align import (
 from pipeline.beatgrid import detect_bpm, detect_musical_key
 from pipeline.build_song import build_song
 from pipeline.download import download_background_video, get_source_audio
+from pipeline import voice_curve
 from pipeline.filenames import sanitize_filename
 from pipeline.i18n import SUPPORTED_LANGS, set_ui_lang, t
 from pipeline.metadata import fetch_metadata
@@ -1588,6 +1589,13 @@ def run_pipeline(
             except Exception as e:
                 debug_log(f"Falha ao renderizar o vídeo de karaokê (ignorada): {e}")
                 console.print(t("main.mp4_fail", err=e))
+
+    # Curva da voz, desenhada por baixo das notas na Revisão. ANTES do
+    # clean_work porque mede o stem vocal. Não-fatal, como os extras acima.
+    try:
+        voice_curve.write(out_path, voice_curve.measure(stems.vocals, transpose))
+    except Exception as e:
+        debug_log(f"Falha na curva da voz (ignorada): {e}")
 
     # Limpeza opcional da pasta _work (intermediários: áudio bruto, stems do
     # Demucs, vídeo bruto). Só roda se o usuário pediu, e nunca derruba um

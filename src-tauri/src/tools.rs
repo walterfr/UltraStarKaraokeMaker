@@ -103,6 +103,34 @@ pub async fn repitch_song(
     }
 }
 
+/// Curva medida da voz para a Revisão (python-sidecar/pipeline/voice_curve.py):
+/// o arquivo gravado na geração ou, num pacote antigo, medida agora a partir da
+/// voz isolada. None = pacote sem a curva e sem a voz.
+#[tauri::command]
+pub async fn voice_curve(
+    app: tauri::AppHandle,
+    out_dir: String,
+    vocals_path: Option<String>,
+    lang: String,
+) -> Result<Option<serde_json::Value>, String> {
+    if let Ok(text) = std::fs::read_to_string(PathBuf::from(&out_dir).join("_voice_curve.json")) {
+        if let Ok(curve) = serde_json::from_str(&text) {
+            return Ok(Some(curve));
+        }
+    }
+    let Some(vocals) = vocals_path else { return Ok(None) };
+    let (code_dir, python) = resolve_sidecar(&app, &lang)?;
+    let mut cmd = Command::new(&python);
+    cmd.args(["-m", "pipeline.voice_curve", "--dir", &out_dir, "--vocals", &vocals]);
+    cmd.current_dir(&code_dir).kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let out = cmd.output().await.map_err(|e| e.to_string())?;
+    serde_json::from_slice(&out.stdout)
+        .map(Some)
+        .map_err(|_| String::from_utf8_lossy(&out.stderr).trim().to_string())
+}
+
 /// Realinha pelo CTC só o trecho entre as âncoras que o usuário marcou na
 /// revisão (item C6; ver python-sidecar/pipeline/realign.py). Recebe a música
 /// ATUAL da tela (com as edições não salvas) e devolve
