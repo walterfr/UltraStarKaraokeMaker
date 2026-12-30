@@ -3,6 +3,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useI18n } from "../i18n";
+import { formatLength, lengthDifference, lengthDiffers } from "./length";
 import type { PackageAnalysis } from "./types";
 
 type Kind = "cover" | "background" | "video";
@@ -54,7 +55,23 @@ export default function MediaTiles({
   const [unplayable, setUnplayable] = useState<string[]>([]);
   const [progress, setProgress] = useState<number | null>(null);
   const [notice, setNotice] = useState<{ error?: boolean; text: string } | null>(null);
+  const [videoLength, setVideoLength] = useState<{ src: string; seconds: number } | null>(null);
+  const [songLength, setSongLength] = useState(0); // seconds; 0 = not known
   const locked = disabled || busy;
+
+  useEffect(() => {
+    setSongLength(0);
+    if (!analysis.audioPath) return;
+    const audio = new Audio();
+    audio.preload = "metadata";
+    audio.onloadedmetadata = () => setSongLength(Number.isFinite(audio.duration) ? audio.duration : 0);
+    audio.src = convertFileSrc(analysis.audioPath);
+    return () => {
+      audio.onloadedmetadata = null;
+      audio.removeAttribute("src");
+      audio.load(); // lets go of the file
+    };
+  }, [analysis.audioPath]);
 
   useEffect(() => {
     if (!zoom) return;
@@ -141,6 +158,9 @@ export default function MediaTiles({
     });
   }
 
+  const videoSeconds = analysis.videoPath && videoLength?.src === srcOf(analysis.videoPath) ? videoLength.seconds : 0;
+  const difference = lengthDifference(videoSeconds, songLength);
+
   const tile = (kind: Kind, path: string | null, content: (src: string) => ReactNode) => (
     <figure className="media-tile">
       <figcaption>
@@ -152,6 +172,11 @@ export default function MediaTiles({
           <button className="mini-button" disabled={locked} onClick={() => void remove(kind, path)}>
             {t("mediaDelete")}
           </button>
+        )}
+        {kind === "video" && lengthDiffers(videoSeconds, songLength) && (
+          <span className="length-warning" title={t("lengthHint", { video: formatLength(videoSeconds), song: formatLength(songLength) })}>
+            ⚠ {t(difference > 0 ? "lengthLonger" : "lengthShorter", { n: formatLength(Math.abs(difference)) })}
+          </span>
         )}
       </figcaption>
       <div className={path ? "media-box" : "media-box empty"}>
@@ -201,7 +226,10 @@ export default function MediaTiles({
         preload="metadata"
         onError={() => cannotShow(src)}
         // sound without a picture: the window has no decoder for this video
-        onLoadedMetadata={(e) => e.currentTarget.videoWidth === 0 && cannotShow(src)}
+        onLoadedMetadata={(e) => {
+          if (e.currentTarget.videoWidth === 0) cannotShow(src);
+          else if (Number.isFinite(e.currentTarget.duration)) setVideoLength({ src, seconds: e.currentTarget.duration });
+        }}
       />
     );
   };

@@ -414,7 +414,7 @@ function App() {
     } else if (s === "assets") {
       setAnalysis({
         found: true, source: "txt", title: "Beat Acelerado", artist: "Metrô",
-        hasCover: true, hasBg: false, hasVideo: false, coverPath: null, bgPath: null, videoPath: null,
+        hasCover: true, hasBg: false, hasVideo: false, coverPath: null, bgPath: null, videoPath: null, audioPath: null,
         txtPath: "D:\\x\\Metrô - Beat Acelerado.txt", dir: "D:\\x",
       });
     }

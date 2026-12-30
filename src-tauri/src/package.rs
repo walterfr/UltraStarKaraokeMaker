@@ -61,6 +61,8 @@ pub struct PackageAnalysis {
     cover_path: Option<String>,
     bg_path: Option<String>,
     video_path: Option<String>,
+    /// O áudio do jogo, para comparar a duração com a do vídeo.
+    audio_path: Option<String>,
     /// Caminho do .txt quando source == "txt" (para inserir os headers
     /// #COVER/#VIDEO/#BACKGROUND ao baixar o asset).
     txt_path: Option<String>,
@@ -127,6 +129,7 @@ pub fn analyze_package(dir: String) -> PackageAnalysis {
         cover_path: None,
         bg_path: None,
         video_path: None,
+        audio_path: None,
         txt_path: None,
     };
 
@@ -145,6 +148,7 @@ pub fn analyze_package(dir: String) -> PackageAnalysis {
                 cover_path: asset_path(&d, &song.cover_filename),
                 bg_path: asset_path(&d, &song.background_filename),
                 video_path: asset_path(&d, &song.video_filename),
+                audio_path: asset_path(&d, &Some(song.mp3_filename.clone())),
                 txt_path: None,
             };
         }
@@ -165,6 +169,7 @@ pub fn analyze_package(dir: String) -> PackageAnalysis {
             cover_path: asset_path(&d, &get("COVER")),
             bg_path: asset_path(&d, &get("BACKGROUND")),
             video_path: asset_path(&d, &get("VIDEO")),
+            audio_path: asset_path(&d, &get("MP3").or_else(|| get("AUDIO"))),
             txt_path: Some(p.to_string_lossy().to_string()),
         };
     }

@@ -1556,6 +1556,7 @@ body { overflow: hidden; }
 .media-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  align-items: end;
   gap: 1rem;
   margin-bottom: 1rem;
 }
@@ -1571,6 +1572,7 @@ body { overflow: hidden; }
 .media-tile figcaption > span:first-child { margin-right: auto; }
 .media-tile .have { color: #7fc98f; }
 .media-tile .miss { color: #c99a7f; }
+.length-warning { flex-basis: 100%; color: #ffc46b; font-size: 0.82rem; cursor: help; }
 .media-box {
   aspect-ratio: 16 / 9;
   box-sizing: border-box;
