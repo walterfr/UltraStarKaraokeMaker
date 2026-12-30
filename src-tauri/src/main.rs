@@ -1331,6 +1331,7 @@ fn main() {
             load_queue_file,
             package::clean_song_extras,
             tools::read_audio_tags,
+            tools::score_lyrics,
             package::analyze_package,
             package::scan_library,
             tools::fetch_package_assets,
