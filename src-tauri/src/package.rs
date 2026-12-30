@@ -100,6 +100,19 @@ fn asset_path(dir: &Path, name: &Option<String>) -> Option<String> {
     Some(dir.join(name).to_string_lossy().to_string())
 }
 
+/// The cover, background or video the package uses, only when it is a file
+/// directly in the folder. `kind`: "cover", "background" or "video".
+pub fn media_path(dir: &str, kind: &str) -> Option<PathBuf> {
+    let a = analyze_package(dir.to_string());
+    let path = PathBuf::from(match kind {
+        "cover" => a.cover_path,
+        "background" => a.bg_path,
+        _ => a.video_path,
+    }?);
+    let inside = std::fs::canonicalize(path.parent()?).ok()? == std::fs::canonicalize(dir).ok()?;
+    (inside && path.is_file()).then_some(path)
+}
+
 #[tauri::command]
 pub fn analyze_package(dir: String) -> PackageAnalysis {
     let d = PathBuf::from(&dir);
@@ -837,5 +850,22 @@ mod imported_chart_tests {
         save_song(d, song, "pt".into()).unwrap();
         assert_eq!(std::fs::read_to_string(&vizinho).unwrap(), "intacto");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_media_of_the_song_folder_is_deleted_or_opened() {
+        let base = std::env::temp_dir().join(format!("uskmaker_media_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let song = base.join("song");
+        std::fs::create_dir_all(&song).unwrap();
+        for f in [song.join("v.mp4"), base.join("other.jpg")] {
+            std::fs::write(f, b"x").unwrap();
+        }
+        std::fs::write(song.join("a.txt"), "#TITLE:t\n#ARTIST:a\n#COVER:../other.jpg\n#VIDEO:v.mp4\n#BPM:300\n: 0 1 0 a\nE\n").unwrap();
+        let dir = song.to_string_lossy().to_string();
+        assert_eq!(super::media_path(&dir, "video"), Some(song.join("v.mp4")));
+        assert_eq!(super::media_path(&dir, "cover"), None);
+        assert_eq!(super::media_path(&dir, "background"), None);
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

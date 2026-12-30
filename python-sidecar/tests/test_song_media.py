@@ -178,3 +178,13 @@ def test_wrong_files_are_refused(tmp_path, capsys):
     assert run(capsys, "set", "--dir", d, "--kind", "background", "--source", bad)[0]["error"] == "image"
     assert run(capsys, "set", "--dir", d, "--kind", "video", "--source", bad)[0]["error"] == "video"
     assert {p.name: p.read_bytes() for p in d.iterdir()} == before
+
+
+def test_unset_video_takes_its_link_and_offset(tmp_path, capsys):
+    d = make(tmp_path, "v.mp4")
+    before = headers(d)
+    assert run(capsys, "unset", "--dir", d, "--kind", "video")[0] == {"file": "v.mp4"}
+    assert headers(d) == {k: v for k, v in before.items() if not k.startswith("VIDEO")}
+    assert ": 0 4 5 Dzi" in _read_chart(d / "A - T.txt")
+    data = json.loads((d / "song_data.json").read_text())
+    assert not any(data.get(k) for k in ("video_filename", "video_gap", "video_url"))

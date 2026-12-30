@@ -5,6 +5,8 @@ and the conversion of its video to MP4 (H.264).
 
     python -m pipeline.song_media set --dir DIR --kind cover|background|video --source FILE
         {"file", "previous"}   the file it replaces stays in the folder with a date
+    python -m pipeline.song_media unset --dir DIR --kind cover|background|video
+        {"file"}   forgets it; media.rs has put the file in the recycle bin before
     python -m pipeline.song_media convert --dir DIR [--allow-loss]
         {"file", "org", "lossless", "sizeBefore", "sizeAfter"} or {"needsConfirm": codec}
 
@@ -194,6 +196,19 @@ def set_media(d: Path, kind: str, source: Path) -> dict:
         shutil.rmtree(work, ignore_errors=True)
 
 
+def unset_media(d: Path, kind: str) -> dict:
+    chart = _chart(d)
+    header, field, _, url_header, url_field = KINDS[kind]
+    name = _package_value(d, chart, field, header) or ""
+    for key in (header, url_header, "VIDEOGAP" if kind == "video" else None):
+        if key:
+            _drop_header(chart, key)
+    for key in (field, url_field, "video_gap" if kind == "video" else None):
+        if key:
+            _update_json(d, key, None)
+    return {"file": name}
+
+
 def _song_video(d: Path) -> Path:
     name = _package_value(d, _chart(d), "video_filename", "VIDEO")
     if not name or not (d / name).is_file():
@@ -370,7 +385,7 @@ def _audio_bitrate(path: Path) -> int | None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("action", choices=["set", "convert"])
+    ap.add_argument("action", choices=["set", "unset", "convert"])
     ap.add_argument("--dir", required=True)
     ap.add_argument("--kind", choices=list(KINDS))
     ap.add_argument("--source")
@@ -382,6 +397,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             if args.action == "set":
                 result = set_media(d, args.kind, Path(args.source))
+            elif args.action == "unset":
+                result = unset_media(d, args.kind)
             else:
                 result = convert(d, args.allow_loss)
         except UserError as e:

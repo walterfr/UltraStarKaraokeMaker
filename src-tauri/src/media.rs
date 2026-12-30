@@ -13,7 +13,7 @@ use tokio::process::Command;
 
 #[cfg(windows)]
 use crate::platform::CREATE_NO_WINDOW;
-use crate::{platform, resolve_sidecar, tr, tr_err, CANCELLED_MSG};
+use crate::{package, platform, resolve_sidecar, tr, tr_err, CANCELLED_MSG};
 
 /// Same name in song_media.py.
 const WORK_DIR: &str = "_video_work";
@@ -48,14 +48,44 @@ pub async fn set_song_media(
 ) -> Result<serde_json::Value, String> {
     // "--source=..." keeps a value that starts with "-" from becoming an option
     let source = format!("--source={source}");
-    let out = script(&app, &lang, &["set", "--dir", &dir, "--kind", &kind, &source])?
-        .output()
-        .await
-        .map_err(|e| tr_err(&lang, "song_media", &e))?;
+    run(&app, &["set", "--dir", &dir, "--kind", &kind, &source], &lang).await
+}
+
+async fn run(app: &tauri::AppHandle, args: &[&str], lang: &str) -> Result<serde_json::Value, String> {
+    let out = script(app, lang, args)?.output().await.map_err(|e| tr_err(lang, "song_media", &e))?;
     serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).map_err(|_| {
         let err = String::from_utf8_lossy(&out.stderr);
-        tr(&lang, "song_media").replace("{err}", err.trim().lines().last().unwrap_or(""))
+        tr(lang, "song_media").replace("{err}", err.trim().lines().last().unwrap_or(""))
     })
+}
+
+/// Takes a cover, background or video out of the song. The file goes to the
+/// recycle bin; where there is none (a network drive) nothing happens and
+/// {"needsPermanent": true} comes back, so the window can ask again.
+#[tauri::command]
+pub async fn delete_song_media(
+    app: tauri::AppHandle,
+    dir: String,
+    kind: String,
+    permanent: bool,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    if let Some(path) = package::media_path(&dir, &kind) {
+        let failed = |e: std::io::Error| tr_err(&lang, "song_media", &e);
+        if permanent {
+            std::fs::remove_file(&path).map_err(failed)?;
+        } else {
+            let target = path.clone();
+            // its own thread: on Windows the recycle bin needs COM set up its way
+            let done = tokio::task::spawn_blocking(move || trash::delete(&target)).await;
+            if !matches!(done, Ok(Ok(()))) && path.is_file() {
+                // in use (a player has it open) is not "no recycle bin"
+                std::fs::OpenOptions::new().write(true).open(&path).map_err(failed)?;
+                return Ok(serde_json::json!({ "needsPermanent": true }));
+            }
+        }
+    }
+    run(&app, &["unset", "--dir", &dir, "--kind", &kind], &lang).await
 }
 
 /// Converts the video of the song to MP4 (H.264); progress in the

@@ -7,6 +7,7 @@ import type { PackageAnalysis } from "./types";
 
 type Kind = "cover" | "background" | "video";
 const LABEL = { cover: "assetCover", background: "assetBg", video: "assetVideo" } as const;
+const DELETE_ASK = { cover: "deleteCoverAsk", background: "deleteBgAsk", video: "deleteVideoAsk" } as const;
 // codes of song_media.py
 const ERRORS = {
   image: "mediaErrImage", video: "mediaErrVideo", locked: "mediaErrLocked",
@@ -23,6 +24,7 @@ interface Answer {
   file: string;
   previous?: string | null;
   needsConfirm?: string;
+  needsPermanent?: boolean;
   org?: string;
   lossless?: boolean;
   sizeBefore?: number;
@@ -106,6 +108,21 @@ export default function MediaTiles({
     setNotice({ text: t("mediaSet", { file: r.file }) + (r.previous ? ` ${t("mediaKept", { file: r.previous })}` : "") });
   }
 
+  async function remove(kind: Kind, path: string) {
+    const file = path.split(/[\\/]/).pop() ?? path;
+    const options = { title: "USKMaker", kind: "warning", okLabel: t("mediaDelete"), cancelLabel: t("cancel") } as const;
+    if (!(await ask(t(DELETE_ASK[kind]), options))) return;
+    let r = await call("delete_song_media", { kind, permanent: false });
+    const permanent = !!r?.needsPermanent;
+    if (permanent) {
+      if (!(await ask(t("deletePermanentAsk", { file }), { ...options, okLabel: t("deletePermanent") }))) return;
+      r = await call("delete_song_media", { kind, permanent });
+    }
+    if (!r) return;
+    await onChanged();
+    setNotice({ text: t(permanent ? "mediaDeletedForGood" : "mediaDeleted", { file }) });
+  }
+
   async function convert(allowLoss = false): Promise<void> {
     setNotice(null);
     setProgress(0);
@@ -131,6 +148,11 @@ export default function MediaTiles({
         <button className="mini-button" disabled={locked} onClick={() => void pick(kind, !!path)}>
           {t("mediaPick")}
         </button>
+        {path && (
+          <button className="mini-button" disabled={locked} onClick={() => void remove(kind, path)}>
+            {t("mediaDelete")}
+          </button>
+        )}
       </figcaption>
       <div className={path ? "media-box" : "media-box empty"}>
         {path ? content(srcOf(path)) : <span>{t("mediaMissing")}</span>}
