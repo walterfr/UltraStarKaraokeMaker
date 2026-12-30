@@ -7,14 +7,16 @@ import {
   ENCODINGS, USELESS, backupTime, canRestore, compareWords,
   type BackupEntry, type CheckResult, type DoneResult, type EncodingRow, type Piece, type RestoreRow,
 } from "./encoding";
+import { loadGame } from "./storage";
 
-type Place = "out" | "other";
-interface Saved { place: Place; other: string; backup: boolean; fields: string[] }
+type Place = "out" | "game" | "other";
+interface Places { ok: boolean; userDir: string; songDirs: string[]; running: boolean }
+interface Saved { place: Place; other: string; backup: boolean; scores: boolean; fields: string[] }
 const KEY = "uskmaker-encoding";
 const songName = (r: { artist: string; title: string }) => [r.artist, r.title].filter(Boolean).join(" – ");
 
 function load(): Saved {
-  const def: Saved = { place: "out", other: "", backup: true, fields: [] };
+  const def: Saved = { place: "out", other: "", backup: true, scores: true, fields: [] };
   try {
     return { ...def, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
   } catch {
@@ -30,6 +32,7 @@ const Marked = ({ pieces }: { pieces: Piece[] }) => (
 export default function EncodingDialog({ outDir, onClose }: { outDir: string; onClose: () => void }) {
   const { t, lang } = useI18n();
   const [set, setSet] = useState(load);
+  const [game, setGame] = useState<Places | null>(null);
   const [result, setResult] = useState<CheckResult | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
@@ -47,14 +50,19 @@ export default function EncodingDialog({ outDir, onClose }: { outDir: string; on
     } catch { /* only for this time then */ }
   }, [set]);
   useEffect(() => {
+    void invoke<Places>("ultrastar_places", { exe: loadGame() }).then(setGame).catch(() => setGame(null));
     const un = listen<number>("encoding-progress", (e) => setProgress(e.payload));
     return () => { void un.then((f) => f()); };
   }, []);
 
-  const place: Place = (set.place === "out" && !outDir) || (set.place === "other" && !set.other)
+  const place: Place = (set.place === "out" && !outDir) || (set.place === "game" && game && !game.songDirs.length) || (set.place === "other" && !set.other)
     ? (outDir ? "out" : "other") : set.place;
-  const dirs = place === "out" ? [outDir] : set.other ? [set.other] : [];
-  const where = { dirs, backupBase: dirs[0] ?? "" };
+  const dirs = place === "out" ? [outDir] : place === "game" ? game?.songDirs ?? [] : set.other ? [set.other] : [];
+  const where = {
+    dirs,
+    backupBase: place === "game" ? game?.userDir ?? "" : dirs[0] ?? "",
+    game: place === "game" && set.scores ? game?.userDir : undefined,
+  };
 
   /** One job at a time; errors go to the line at the top. */
   const work = useCallback(async (label: string, job: () => Promise<void>) => {
@@ -108,6 +116,14 @@ export default function EncodingDialog({ outDir, onClose }: { outDir: string; on
     });
   });
 
+  /** Scores may only be changed while the game is closed. */
+  async function gameClosed(): Promise<boolean> {
+    if (!where.game) return true;
+    const now = await invoke<Places>("ultrastar_places", { exe: loadGame() });
+    if (now.running) setNote({ text: t("encCloseGame"), error: true });
+    return !now.running;
+  }
+
   const finished = (r: DoneResult, done: "encDone" | "encRestored" | "encCopied") => setNote({
     text: [t(done, { n: r.done }), r.changed > 0 && t("encSkipped", { n: r.changed }), r.failed > 0 && t("encFailed", { n: r.failed })].filter(Boolean).join(" "),
     error: r.failed > 0,
@@ -116,7 +132,7 @@ export default function EncodingDialog({ outDir, onClose }: { outDir: string; on
 
   const convert = () => work(t("encConverting"), async () => {
     const files = result?.files.filter((f) => picked.has(f.file)) ?? [];
-    if (!files.length) return;
+    if (!files.length || !(await gameClosed())) return;
     if (!set.backup && !(await ask(t("encNoBackupAsk", { n: files.length }), { title: "USKMaker", kind: "warning" }))) return;
     const r = await call<DoneResult>("convert", {
       ...where, fields: set.fields, backup: set.backup,
@@ -147,9 +163,9 @@ export default function EncodingDialog({ outDir, onClose }: { outDir: string; on
     if (!opened) return;
     const files = opened.files.filter((f) => toRestore.has(f.id));
     const later = files.filter((f) => f.state === "changed").length;
-    if (!files.length) return;
+    if (!files.length || !(await gameClosed())) return;
     if (later && !(await ask(t("encLaterAsk", { n: later }), { title: "USKMaker", kind: "warning" }))) return;
-    const r = await call<DoneResult>("restore", { dir: opened.entry.dir, files: files.map(({ id, current }) => ({ id, current })) });
+    const r = await call<DoneResult>("restore", { dir: opened.entry.dir, files: files.map(({ id, current }) => ({ id, current })), game: where.game });
     await readBackup(opened.entry);
     if (result) await readAll(set.fields);
     finished(r, "encRestored");
@@ -200,6 +216,7 @@ export default function EncodingDialog({ outDir, onClose }: { outDir: string; on
               }}
             >
               {outDir && <option value="out">{t("encPlaceOut", { path: outDir })}</option>}
+              {game && game.songDirs.length > 0 && <option value="game">{t("encPlaceGame", { path: game.songDirs.join("; ") })}</option>}
               <option value="other">{set.other ? t("encPlaceOther", { path: set.other }) : t("encPlacePick")}</option>
             </select>
             <button className="secondary" onClick={() => void pickOther()} disabled={!!busy}>{t("outDirPick")}</button>
@@ -310,6 +327,11 @@ export default function EncodingDialog({ outDir, onClose }: { outDir: string; on
           ) : (
             <>
               <label><input type="checkbox" checked={set.backup} onChange={(e) => change({ backup: e.target.checked })} disabled={!!busy} /> {t("encBackup")}</label>
+              {place === "game" && (
+                <label title={t("encScoresHint")}>
+                  <input type="checkbox" checked={set.scores} onChange={(e) => change({ scores: e.target.checked })} disabled={!!busy} /> {t("encScores")}
+                </label>
+              )}
               <button className="secondary" onClick={() => void copyAll()} disabled={!!busy || !dirs.length} title={t("encCopyAllHint")}>{t("encCopyAll")}</button>
               <button className="secondary" onClick={() => void showBackups()} disabled={!!busy || !dirs.length}>{t("encFromBackup")}</button>
               <button className="submit-button compact" onClick={() => void convert()} disabled={!!busy || !count}>{t("encConvert", { n: count })}</button>

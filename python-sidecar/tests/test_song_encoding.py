@@ -1,6 +1,7 @@
 """The encoding of song files (text_encoding.py, song_encoding.py)."""
 import io
 import json
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -208,3 +209,37 @@ def test_another_encoding_chosen_by_the_user(run, songs):
     assert r["title"] != "Święta" and r["encoding"] == "ISO-8859-2"
     assert run("preview", file=f, encoding="CP1250")["title"] == "Święta"
     assert run("preview", file=f, encoding="UTF-8")["status"] == "uncertain"
+
+
+def test_scores_and_playlists_follow(run, songs, tmp_path):
+    d, _ = songs
+    game = tmp_path / "game"
+    (game / "playlists").mkdir(parents=True)
+    con = sqlite3.connect(game / "Ultrastar.db")
+    con.execute("CREATE TABLE us_songs (ID INTEGER PRIMARY KEY, Artist TEXT, Title TEXT, TimesPlayed INTEGER)")
+    con.execute("CREATE TABLE us_scores (SongID INTEGER, Score INTEGER)")
+    con.executemany("INSERT INTO us_songs VALUES (?,?,?,1)", [(1, "Test", "Œwiêta"), (2, "Test", "Źródło"), (3, "Test", "¯aba"), (4, "Test", "Żaba")])
+    con.executemany("INSERT INTO us_scores VALUES (?,?)", [(1, 10), (3, 30), (3, 31), (4, 40)])
+    con.commit()
+    con.close()
+    upl = game / "playlists" / "moja.upl"
+    upl.write_text("#Name: Moja\r\nTest : Œwiêta\r\nTest : Inna\r\n", encoding="utf-8", newline="")
+
+    def table(q):
+        c = sqlite3.connect(game / "Ultrastar.db")
+        try:
+            return c.execute(q).fetchall()
+        finally:
+            c.close()
+    base = dict(dirs=[str(d)], backupBase=str(tmp_path), game=str(game))
+    before = table("SELECT * FROM us_songs"), table("SELECT * FROM us_scores"), upl.read_bytes()
+    r = run("check", **base)
+    done = run("convert", files=r["files"], **base)
+    assert done["done"] == 3
+    assert table("SELECT Title FROM us_songs WHERE ID = 1") == [("Święta",)]
+    assert table("SELECT Score FROM us_scores WHERE SongID = 4 ORDER BY Score") == [(30,), (31,), (40,)]
+    assert upl.read_bytes().decode() == "#Name: Moja\r\nTest : Święta\r\nTest : Inna\r\n"
+    [b] = run("backups", **base)["backups"]
+    rows = run("open", dir=b["dir"])["files"]
+    run("restore", dir=b["dir"], files=rows, game=str(game))
+    assert (table("SELECT * FROM us_songs"), table("SELECT * FROM us_scores"), upl.read_bytes()) == before

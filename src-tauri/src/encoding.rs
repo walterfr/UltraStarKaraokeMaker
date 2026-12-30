@@ -56,6 +56,7 @@ pub async fn song_encoding(
     match result {
         Some(json) => match json.get("error").and_then(|e| e.as_str()) {
             Some("no_backup") => Err(tr(&lang, "enc_no_backup").to_string()),
+            Some("no_score_copy") => Err(tr(&lang, "enc_no_score_copy").to_string()),
             Some("bad_backup") => Err(tr(&lang, "enc_bad_backup").to_string()),
             Some(text) => error(text),
             None => Ok(json),

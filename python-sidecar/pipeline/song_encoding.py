@@ -25,6 +25,8 @@ import contextlib
 import hashlib
 import json
 import os
+import shutil
+import sqlite3
 import sys
 import traceback
 from datetime import datetime
@@ -234,6 +236,79 @@ def list_backups(base: Path | None) -> list[dict]:
     return out
 
 
+# --------------------------------------------------------- scores and playlists
+
+class Game:
+    """Scores and playlists refer to a song by artist and title, as the game
+    showed them. When the names are corrected, they have to follow."""
+
+    def __init__(self, folder: Path | None):
+        self.folder = folder
+        self.db = next((p for p in folder.iterdir() if p.name.lower() == "ultrastar.db"), None) if folder and folder.is_dir() else None
+
+    def copy_to(self, d: Path) -> None:
+        if self.db:
+            shutil.copyfile(self.db, d / self.db.name)
+        lists = self._playlists()
+        if lists:
+            (d / "playlists").mkdir(exist_ok=True)
+            for p in lists:
+                shutil.copyfile(p, d / "playlists" / p.name)
+
+    def _playlists(self) -> list[Path]:
+        d = self.folder / "playlists" if self.folder else None
+        return [p for p in d.iterdir() if p.suffix.lower() == ".upl"] if d and d.is_dir() else []
+
+    def rename(self, old: tuple[str, str], new: tuple[str, str], moved: str = "") -> str:
+        """Returns the moved scores (row ids) when the new song already exists;
+        given back later, only these return to the old one."""
+        done = ""
+        if self.db:
+            con = sqlite3.connect(self.db)
+            try:
+                with con:
+                    done = self._rename_scores(con, old, new, moved)
+            finally:
+                con.close()
+        for p in self._playlists():
+            data = read(p)
+            if data is None:
+                continue
+            text = data.decode("utf-8-sig", errors="replace")
+            lines, changed = E.lines_of(text), False
+            for i, line in enumerate(lines):
+                body = line.rstrip("\r\n")
+                if body.startswith("#") or ":" not in body:
+                    continue
+                a, b = body.split(":", 1)
+                if (a.strip(), b.strip()) == old:
+                    lines[i] = f"{new[0]} : {new[1]}" + line[len(body):]
+                    changed = True
+            if changed:
+                replace(p, "".join(lines).encode("utf-8"))
+        return done
+
+    @staticmethod
+    def _rename_scores(con, old, new, moved: str) -> str:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='us_songs' COLLATE NOCASE").fetchone():
+            return ""
+
+        def find(names):
+            # the game stores texts with a closing zero in some versions
+            r = con.execute("SELECT ID FROM us_songs WHERE rtrim(Artist, char(0)) = ? AND rtrim(Title, char(0)) = ?", names).fetchone()
+            return r[0] if r else None
+        a, b = find(old), find(new)
+        if a is None:
+            return ""
+        if b is None:
+            con.execute("UPDATE us_songs SET Artist = ?, Title = ? WHERE ID = ?", (*new, a))
+            return ""
+        ids = [int(x) for x in moved.split(",") if x.strip().isdigit()] or [
+            r[0] for r in con.execute("SELECT rowid FROM us_scores WHERE SongID = ?", (a,))]
+        con.executemany("UPDATE us_scores SET SongID = ? WHERE rowid = ? AND SongID = ?", [(b, i, a) for i in ids])
+        return ",".join(map(str, ids))
+
+
 # --------------------------------------------------------------------- convert
 
 def convert(plan: dict) -> dict:
@@ -246,8 +321,14 @@ def convert(plan: dict) -> dict:
         b = Backup(base, "", None if base else Path(plan["logDir"]) / f"file_encoding_{stamp()}.txt")
     except OSError as e:
         raise RuntimeError("no_backup") from e
+    game = Game(Path(plan["game"])) if plan.get("game") else None
     done = changed = failed = 0
     try:
+        if game and b.dir:
+            try:
+                game.copy_to(b.dir)
+            except OSError as e:
+                raise RuntimeError("no_score_copy") from e
         for n, item in enumerate(plan["files"]):
             if n % 5 == 0:
                 emit({"progress": n})
@@ -270,9 +351,12 @@ def convert(plan: dict) -> dict:
             a = E.analyze(data)
             source = item["encoding"] + (" with BOM" if item["encoding"] == E.UTF8 and a.bom else "")
             source += f" with wrong tag #ENCODING:{a.wrong_tag}" if a.wrong_tag else ""
+            old_names, new_names = E.names_of(E.as_the_game(data)), E.names_of(new.decode("utf-8"))
+            renamed = bool(game and old_names[1] and old_names != new_names)
+            names = dict(OldArtist=old_names[0], OldTitle=old_names[1], NewArtist=new_names[0], NewTitle=new_names[1]) if renamed else {}
             try:
                 b.save(f, data, From=source, To="UTF-8", Fields=", ".join(x[1:].split(":")[0].strip().upper() for x in removed),
-                       OriginalMD5=md5(data), ConvertedMD5=md5(new))
+                       OriginalMD5=md5(data), ConvertedMD5=md5(new), **names)
             except OSError:
                 failed += 1
                 b.log(f"FAILED {f}: backup cannot be written, file is unchanged")
@@ -285,10 +369,22 @@ def convert(plan: dict) -> dict:
             b.log(f"{f}: {source} -> UTF-8")
             for x in removed:
                 b.log(f"  removed: {x}")
+            if renamed:
+                _follow(game, b, old_names, new_names)
         b.log(f"\nConverted: {done}, changed since the check: {changed}, failed: {failed}")
     finally:
         b.close()
     return {"done": done, "changed": changed, "failed": failed, "log": str(b.log_path), "backup": str(b.dir) if b.dir else None}
+
+
+def _follow(game: Game, b, old, new, moved: str = "") -> None:
+    try:
+        ids = game.rename(old, new, moved)
+        b.log(f"  scores and playlists: {old[0]} - {old[1]} -> {new[0]} - {new[1]}")
+        if ids and hasattr(b, "note"):
+            b.note(MovedScores=ids)
+    except (OSError, sqlite3.Error) as e:
+        b.log(f"  scores and playlists could not be changed: {e}")
 
 
 def copy_all(plan: dict) -> dict:
@@ -311,7 +407,8 @@ def copy_all(plan: dict) -> dict:
             try:
                 if data is None:
                     raise OSError("file cannot be read")
-                b.save(f, data, OriginalMD5=md5(data))
+                names = E.names_of(E.as_the_game(data))
+                b.save(f, data, OriginalMD5=md5(data), **(dict(OldArtist=names[0], OldTitle=names[1]) if names[1] else {}))
                 done += 1
                 b.log(str(f))
             except OSError as e:
@@ -435,6 +532,7 @@ def restore(plan: dict) -> dict:
         raise RuntimeError("bad_backup")
     log = _Log(d / f"restore_{stamp()}.txt")
     log.log(f"USKMaker - file encoding\nRestore {d}\n")
+    game = Game(Path(plan["game"])) if plan.get("game") else None
     done = changed = failed = 0
     try:
         for k, item in enumerate(plan["files"]):
@@ -456,12 +554,16 @@ def restore(plan: dict) -> dict:
                 changed += 1
                 log.log(f"SKIPPED {path}: changed since the list was shown")
                 continue
+            now = E.names_of(E.as_the_game(data)) if data is not None else ("", "")
             if not replace(path, saved):
                 failed += 1
                 log.log(f"FAILED {path}: file cannot be written")
                 continue
             done += 1
             log.log(f"{path}: restored")
+            then = (f.get("OldArtist", ""), f.get("OldTitle", ""))
+            if game and then[1] and now[1] and now != then:
+                _follow(game, log, now, then, f.get("MovedScores", ""))
         log.log(f"\nRestored: {done}, not selected: {len(files) - len(plan['files'])}, failed: {failed + changed}")
     finally:
         log.close()
