@@ -8,6 +8,8 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# data das cópias de segurança (já vinha com outras dependências)
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 tauri = { version = "2", features = ["protocol-asset"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

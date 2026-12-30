@@ -32,6 +32,8 @@ import {
 import { countLines, lineOf, nextSuspectLine, suspectLines, type LineRange } from "./suspectLines";
 import { useI18n } from "../i18n";
 import LyricTimingPanel from "./LyricTimingPanel";
+import BackupDialog, { type BackupInfo } from "../app/BackupDialog";
+import { backupLabel } from "../app/backupLabel";
 import CoverButton from "../app/CoverButton";
 import UltraStarButton from "../app/UltraStarButton";
 import type { AppliedCover } from "../app/CoverDialog";
@@ -107,6 +109,8 @@ import {
   MIC_DIFFICULTY_KEY,
   MIC_LATENCY_KEY,
   readStoredNumber,
+  readBackupOn,
+  storeBackupOn,
 } from "./reviewPrefs";
 import VolumeControl from "./VolumeControl";
 import VerseList from "./VerseList";
@@ -180,6 +184,13 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
   // de uma nota); size>=2 = grupo real - inspector vira resumo, arrastar
   // qualquer nota do grupo move todas juntas.
   const [multiSelected, setMultiSelected] = useState<Set<number>>(new Set());
+  const [backups, setBackups] = useState<BackupInfo[] | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  // The first save after opening keeps a copy of what was on disk; the next
+  // ones do not, so that a long correction does not fill the folder.
+  const backedUpRef = useRef(false);
+  const [backupOn, setBackupOn] = useState(readBackupOn);
+  const [loadCount, setLoadCount] = useState(0); // read from disk again after a restore
   const [error, setError] = useState<string | null>(null);
   const hasCanvas = song !== null && !error;
   // Erro de uma AÇÃO (Salvar, Refazer vídeo) - separado de `error` de
@@ -408,7 +419,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
     return () => {
       cancelled = true;
     };
-  }, [outDir]);
+  }, [outDir, loadCount]);
 
   // ------------------------------------------------------- áudio + peaks
   const currentAudioFile = audioChoice === "vocals" && vocalsPath ? vocalsPath : audioPath;
@@ -2754,16 +2765,54 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
         setSong(toSave);
         songRef.current = toSave;
       }
-      const result = await invoke<SaveResult>("save_song", { outDir, song: toSave, lang });
+      const backup = backupOn && !backedUpRef.current;
+      const result = await invoke<SaveResult>("save_song", { outDir, song: toSave, lang, backup });
+      backedUpRef.current ||= backup;
       setWarnings(result.warnings);
       setDirty(false);
-      setStatusMsg(t("revSaved", { path: result.txtPath }));
+      setStatusMsg(
+        t("revSaved", { path: result.txtPath }) + (result.backupFile ? ` · ${t("bakSaved", { file: result.backupFile })}` : ""),
+      );
       return true;
     } catch (err) {
       setActionError(typeof err === "string" ? err : t("revSaveError"));
       return false;
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function openBackups() {
+    pausePlayback();
+    setBackups(await invoke<BackupInfo[]>("list_song_backups", { outDir }).catch(() => []));
+  }
+
+  async function handleRestore(b: BackupInfo) {
+    if (dirty && !(await ask(t("bakDirty"), { title: "USKMaker", kind: "warning" }))) return;
+    setRestoring(true);
+    setStatusMsg(null);
+    setActionError(null);
+    try {
+      await invoke("restore_song_backup", { outDir, file: b.file, lang });
+      // everything tied to the previous notes starts over
+      historyRef.current = [];
+      redoRef.current = [];
+      setSelected(null);
+      selectedRef.current = null;
+      setMultiSelected(new Set());
+      multiSelectedRef.current = new Set();
+      setAnchors({});
+      setWarnings([]);
+      setVocalScore(null);
+      setDirty(false);
+      backedUpRef.current = false;
+      setLoadCount((n) => n + 1);
+      setStatusMsg(t("bakRestored", { date: backupLabel(b.id, lang) ?? t("bakLegacy") }));
+    } catch (err) {
+      setActionError(typeof err === "string" ? err : t("revSaveError"));
+    } finally {
+      setRestoring(false);
+      setBackups(null);
     }
   }
 
@@ -3053,6 +3102,16 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
 
   return (
     <div className="review-screen">
+      {backups && (
+        <BackupDialog
+          backups={backups}
+          busy={restoring}
+          backupOn={backupOn}
+          onBackupOn={(on) => { setBackupOn(on); storeBackupOn(on); }}
+          onRestore={(b) => void handleRestore(b)}
+          onClose={() => setBackups(null)}
+        />
+      )}
       <div className="review-header">
         <h2>
           {t("revTitle")}: {song.artist} — {song.title}
@@ -3071,6 +3130,9 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
             onApplied={handleCoverApplied}
           />
           <UltraStarButton dir={outDir} disabled={saving} beforeStart={beforeTest} onError={setActionError} />
+          <button className="secondary" title={t("bakButtonHint")} disabled={saving || restoring} onClick={() => void openBackups()}>
+            {t("bakButton")}
+          </button>
           {onSendToForm && (
             <button
               className="secondary"

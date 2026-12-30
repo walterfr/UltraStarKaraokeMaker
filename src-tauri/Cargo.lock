@@ -5105,6 +5105,7 @@ dependencies = [
 name = "uskmaker"
 version = "2.19.0"
 dependencies = [
+ "chrono",
  "midir",
  "serde",
  "serde_json",

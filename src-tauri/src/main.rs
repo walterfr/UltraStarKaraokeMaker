@@ -69,6 +69,7 @@ mod platform;
 mod environment;
 mod tools;
 mod approved_lyrics;
+mod backups;
 mod package;
 mod ultrastar;
 
@@ -108,6 +109,8 @@ fn tr_pl(key: &str) -> Option<&'static str> {
         "server_start" => "Błąd uruchamiania silnika AI działającego w tle: {err}",
         "server_stdin" => "Nie udało się połączyć z wejściem (stdin) silnika AI.",
         "server_send" => "Błąd wysyłania zadania do silnika AI: {err}",
+        "save_backup_failed" => "Nie udało się zrobić kopii zapasowej '{path}': {err}\nNic nie zostało zmienione na dysku.",
+        "restore_failed" => "Nie udało się przywrócić kopii ('{path}'): {err}",
         "backup_failed" => "Ta piosenka ma już gotową paczkę, a nie udało się zrobić kopii zapasowej pliku '{path}': {err}\nNic nie zostało nadpisane. Jeśli plik jest otwarty w innym programie, zamknij go i spróbuj ponownie.",
         "outdir_create" => "Błąd tworzenia folderu zapisu '{path}': {err}",
         "write_lyrics" => "Błąd zapisu pliku z tekstem: {err}",
@@ -158,6 +161,8 @@ fn tr(lang: &str, key: &str) -> &'static str {
         "server_start" => if en { "Error starting the persistent sidecar: {err}" } else { "Erro ao iniciar o sidecar persistente: {err}" },
         "server_stdin" => if en { "Couldn't get the sidecar's stdin." } else { "Não consegui obter a stdin do sidecar." },
         "server_send" => if en { "Error sending the job to the sidecar: {err}" } else { "Erro ao enviar job ao sidecar: {err}" },
+        "save_backup_failed" => if en { "The backup copy of '{path}' could not be made: {err}\nNothing was changed on disk." } else { "Não consegui fazer a cópia de segurança de '{path}': {err}\nNada foi alterado no disco." },
+        "restore_failed" => if en { "The backup could not be restored ('{path}'): {err}" } else { "Não consegui restaurar a cópia ('{path}'): {err}" },
         "backup_failed" => if en { "The song already has a finished package, and the backup copy of '{path}' could not be made: {err}\nNothing was overwritten. Close the file if another program has it open, then try again." } else { "A música já tem um pacote pronto, e não foi possível fazer a cópia de segurança de '{path}': {err}\nNada foi sobrescrito. Feche o arquivo se outro programa estiver com ele aberto e tente de novo." },
         "outdir_create" => if en { "Error creating output folder '{path}': {err}" } else { "Erro ao criar pasta de saída '{path}': {err}" },
         "write_lyrics" => if en { "Error writing the lyrics file: {err}" } else { "Erro ao gravar arquivo de letra: {err}" },
@@ -746,26 +751,6 @@ fn finished_package_exists(out_dir: String, artist: String, title: String) -> bo
     finished_txt_path(&out_dir, &artist, &title).is_file()
 }
 
-/// Se a pasta já tem uma música pronta (`<base>.txt`), copia o `.txt` e o
-/// `song_data.json` (o que a tela de revisão abre) para `*.bak` antes da nova
-/// geração sobrescrever os dois. Guarda UMA cópia: a versão de logo antes da
-/// última geração. `.bak` de propósito: o jogo só lê `.txt`, então a cópia
-/// não aparece como música repetida, e a limpeza de auxiliares não apaga
-/// `.bak` (ver is_aux_package_file).
-fn backup_finished_package(out_dir: &Path, base: &str) -> Result<(), (PathBuf, std::io::Error)> {
-    let txt_name = format!("{}.txt", base);
-    if !out_dir.join(&txt_name).is_file() {
-        return Ok(()); // música nova (ou geração anterior que não terminou)
-    }
-    for name in [txt_name.as_str(), "song_data.json"] {
-        let src = out_dir.join(name);
-        if src.is_file() {
-            std::fs::copy(&src, out_dir.join(format!("{}.bak", name))).map_err(|e| (src.clone(), e))?;
-        }
-    }
-    Ok(())
-}
-
 #[tauri::command]
 async fn run_pipeline(
     app: tauri::AppHandle,
@@ -794,11 +779,8 @@ async fn run_pipeline(
     // é a rede de proteção pra quem confirmou sem ler, ou gerou pela fila.
     // Se a cópia falhar, NÃO gera - sobrescrever sem cópia é justamente o
     // que isto existe pra evitar.
-    backup_finished_package(&out_dir, &package_folder).map_err(|(path, e)| {
-        tr(lang, "backup_failed")
-            .replace("{path}", &path.display().to_string())
-            .replace("{err}", &e.to_string())
-    })?;
+    backups::backup_song(&out_dir, &out_dir.join(format!("{package_folder}.txt")))
+        .map_err(|e| backups::backup_error(lang, "backup_failed", e))?;
 
     let lyrics_path = out_dir.join("_lyrics_input.txt");
     std::fs::write(&lyrics_path, &input.lyrics_text)
@@ -1153,7 +1135,8 @@ mod sanitize_tests {
 
 #[cfg(test)]
 mod finished_package_tests {
-    use super::{backup_finished_package, finished_package_exists, finished_txt_path};
+    use super::backups::backup_song;
+    use super::{finished_package_exists, finished_txt_path};
     use super::package::clean_song_extras;
 
     fn fresh_dir(tag: &str) -> std::path::PathBuf {
@@ -1179,8 +1162,7 @@ mod finished_package_tests {
         // geração anterior que não terminou: tem song_data.json mas não o .txt
         std::fs::write(dir.join("song_data.json"), "{}").unwrap();
         assert!(!finished_package_exists(out, "A".into(), "B".into()));
-        backup_finished_package(&dir, "A - B").unwrap();
-        assert!(!dir.join("song_data.json.bak").exists());
+        assert_eq!(backup_song(&dir, &dir.join("A - B.txt")).unwrap(), None);
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -1193,13 +1175,14 @@ mod finished_package_tests {
         std::fs::write(dir.join("A - B.txt"), "corrigido a mao").unwrap();
         std::fs::write(dir.join("song_data.json"), "{\"corrigido\":1}").unwrap();
         assert!(finished_package_exists(out, "A".into(), "B".into()));
-        backup_finished_package(&dir, "A - B").unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("A - B.txt.bak")).unwrap(), "corrigido a mao");
-        assert_eq!(std::fs::read_to_string(dir.join("song_data.json.bak")).unwrap(), "{\"corrigido\":1}");
+        let copy = backup_song(&dir, &dir.join("A - B.txt")).unwrap().unwrap();
+        let json_copy = copy.replace("A - B.txt", "song_data.json");
+        assert_eq!(std::fs::read_to_string(dir.join(&copy)).unwrap(), "corrigido a mao");
+        assert_eq!(std::fs::read_to_string(dir.join(&json_copy)).unwrap(), "{\"corrigido\":1}");
         // a limpeza de auxiliares não pode levar as cópias embora
         clean_song_extras(dir.to_string_lossy().to_string()).unwrap();
-        assert!(dir.join("A - B.txt.bak").exists());
-        assert!(dir.join("song_data.json.bak").exists());
+        assert!(dir.join(&copy).exists());
+        assert!(dir.join(&json_copy).exists());
         let _ = std::fs::remove_dir_all(&base);
     }
 }
@@ -1343,6 +1326,8 @@ fn main() {
             ultrastar::test_song,
             package::load_song,
             package::save_song,
+            backups::list_song_backups,
+            backups::restore_song_backup,
             package::export_song_midi,
             package::export_song_usdb,
             cancel_pipeline,
