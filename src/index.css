@@ -237,6 +237,7 @@ button.secondary {
   margin-bottom: 0.6rem;
 }
 .review-header h2 {
+  flex: 1 1 8rem;
   font-size: 1.15rem;
   margin: 0;
   white-space: nowrap;
@@ -245,9 +246,12 @@ button.secondary {
 }
 .review-header-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.5rem;
-  flex-shrink: 0;
 }
+.backup-list { list-style: none; margin: 0.8rem 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.backup-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.35rem 0; }
 
 .submit-button.compact {
   margin-top: 0;
