@@ -33,6 +33,7 @@ import { countLines, lineOf, nextSuspectLine, suspectLines, type LineRange } fro
 import { useI18n } from "../i18n";
 import LyricTimingPanel from "./LyricTimingPanel";
 import CoverButton from "../app/CoverButton";
+import UltraStarButton from "../app/UltraStarButton";
 import type { AppliedCover } from "../app/CoverDialog";
 import PianoKeyboard from "./PianoKeyboard";
 import ShortcutLegend from "./ShortcutLegend";
@@ -2719,9 +2720,9 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
     });
   }
 
-  async function handleSave() {
+  async function handleSave(): Promise<boolean> {
     const s = songRef.current;
-    if (!s) return;
+    if (!s) return false;
     setSaving(true);
     setStatusMsg(null);
     setActionError(null);
@@ -2739,11 +2740,20 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
       setWarnings(result.warnings);
       setDirty(false);
       setStatusMsg(t("revSaved", { path: result.txtPath }));
+      return true;
     } catch (err) {
       setActionError(typeof err === "string" ? err : t("revSaveError"));
+      return false;
     } finally {
       setSaving(false);
     }
+  }
+
+  // The game reads the .txt on disk, so pending changes are saved first.
+  async function beforeTest(): Promise<boolean> {
+    pausePlayback();
+    if (!dirty) return true;
+    return (await ask(t("usSaveFirst"), { title: "USKMaker" })) && handleSave();
   }
 
   // Refaz o .mp4 com os tempos recém-salvos. Deliberadamente um BOTÃO, e não
@@ -3042,6 +3052,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
             onOpen={pausePlayback}
             onApplied={handleCoverApplied}
           />
+          <UltraStarButton dir={outDir} disabled={saving} beforeStart={beforeTest} onError={setActionError} />
           {onSendToForm && (
             <button
               className="secondary"
@@ -3060,7 +3071,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
             {t("ltButton")}
             {timingSuspectCount > 0 ? ` (${timingSuspectCount})` : ""}
           </button>
-          <button className="submit-button compact" onClick={handleSave} disabled={saving || !dirty}>
+          <button className="submit-button compact" onClick={() => void handleSave()} disabled={saving || !dirty}>
             {saving ? t("revSaving") : t("revSave")}
           </button>
           <button

@@ -250,6 +250,16 @@ fn first_chart_txt(dir: &Path) -> Option<PathBuf> {
     chart_txts(dir).into_iter().next()
 }
 
+/// The .txt that save_song writes for this package, or the only one it has.
+pub fn chart_of(dir: &Path) -> Option<PathBuf> {
+    let song = Song::from_json_file(&dir.join("song_data.json")).ok();
+    let known = song.map(|s| {
+        let base = sanitize_path_component(&format!("{} - {}", s.artist, s.title));
+        chart_txt_path(dir, &base, s.source_txt.as_deref())
+    });
+    known.filter(|p| p.is_file()).or_else(|| first_chart_txt(dir))
+}
+
 #[tauri::command]
 pub fn load_song(out_dir: String, lang: String) -> Result<ReviewData, String> {
     let dir = PathBuf::from(&out_dir);

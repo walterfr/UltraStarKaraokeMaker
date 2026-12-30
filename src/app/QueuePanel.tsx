@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useI18n, StrKey } from "../i18n";
 import type { QueueItem } from "./types";
 import CoverButton from "./CoverButton";
+import UltraStarButton from "./UltraStarButton";
 
 // Fila de músicas: estado de cada item e as ações da fila (o processamento
 // em série continua em App.tsx).
@@ -17,6 +18,7 @@ export default function QueuePanel({
   onRetry,
   onEdit,
   onRemove,
+  onError,
 }: {
   queue: QueueItem[];
   isRunning: boolean;
@@ -29,6 +31,7 @@ export default function QueuePanel({
   onRetry: (id: number) => void;
   onEdit: (it: QueueItem) => void;
   onRemove: (id: number) => void;
+  onError: (msg: string | null) => void;
 }) {
   const { t, lang } = useI18n();
   return (
@@ -95,6 +98,7 @@ export default function QueuePanel({
                     {t("queueReview")}
                   </button>
                   <CoverButton className="link-button" dir={it.result.outDir} artist={it.artist} title={it.title} />
+                  <UltraStarButton className="link-button" dir={it.result.outDir} onError={onError} />
                   <button className="link-button" onClick={() => invoke("open_folder", { path: it.result!.outDir, lang })}>
                     {t("queueOpen")}
                   </button>

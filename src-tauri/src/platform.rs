@@ -102,16 +102,22 @@ fn kill_tree_args(pid: u32) -> (&'static str, Vec<String>) {
     }
 }
 
-/// Comando que abre a pasta no gerenciador de arquivos do sistema.
-pub fn open_folder_command(path: &str) -> Command {
-    let mut cmd = Command::new(open_folder_program());
-    cmd.arg(path);
+/// Comando para um programa do sistema, sem as variáveis do nosso AppImage.
+pub fn external_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut cmd = Command::new(program);
     for (k, v) in appimage_env_fixes(|k| std::env::var(k).ok()) {
         match v {
             Some(v) => cmd.env(k, v),
             None => cmd.env_remove(k),
         };
     }
+    cmd
+}
+
+/// Comando que abre a pasta no gerenciador de arquivos do sistema.
+pub fn open_folder_command(path: &str) -> Command {
+    let mut cmd = external_command(open_folder_program());
+    cmd.arg(path);
     cmd
 }
 
@@ -161,16 +167,10 @@ fn appimage_env_fixes(get: impl Fn(&str) -> Option<String>) -> Vec<(&'static str
 /// `explorer` (que abria o Explorador de Arquivos para URLs com `%20`/`&`).
 pub fn open_url_command(url: &str) -> Command {
     let (program, args) = open_url_args(url);
-    let mut cmd = Command::new(program);
+    let mut cmd = external_command(program);
     cmd.args(args);
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
-    for (k, v) in appimage_env_fixes(|k| std::env::var(k).ok()) {
-        match v {
-            Some(v) => cmd.env(k, v),
-            None => cmd.env_remove(k),
-        };
-    }
     cmd
 }
 
