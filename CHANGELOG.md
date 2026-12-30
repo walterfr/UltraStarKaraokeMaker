@@ -11,6 +11,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - **Cópias de segurança datadas** na Revisão: o 1º Salvar depois de abrir guarda o `.txt` e o `song_data.json` anteriores com a data no nome (`.bak`, que o jogo ignora), e o botão **Cópias...** lista e restaura qualquer uma (a versão atual vira outra cópia, então dá para desfazer). Gerar de novo também guarda cópia datada, em vez de sobrescrever a única. Contribuição de @Gacek56 (#76).
 - **Capa e fundo anteriores ficam na pasta** com a data no nome quando outra imagem os substitui; trocar várias vezes na mesma janela não deixa cópias. Contribuição de @Gacek56 (#81).
 - Quando a geração da música digitada falha ou é cancelada, ela **volta ao formulário** para corrigir e tentar de novo (se outra música ainda não foi digitada). Contribuição de @Gacek56 (#79).
+- **Atualizar ferramentas de IA** mostra antes o que vai mudar (versão atual → nova de cada pacote, sem instalar nada) e, no fim, o que de fato mudou. Quando tudo já está em dia, **Reinstalar mesmo assim** continua rodando o setup, que também repara arquivos que faltam. Contribuição de @Gacek56 (#80).
 
 ## [2.19.0] - 2026-12-30
 

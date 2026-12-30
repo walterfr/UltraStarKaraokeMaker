@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Dated backups** in Review: the first Save after opening keeps the previous `.txt` and `song_data.json` with the date in the name (`.bak`, ignored by the game), and the **Backups...** button lists and restores any of them (the current version becomes another backup, so it can be undone). Generating again also keeps a dated copy instead of overwriting the single one. Contributed by @Gacek56 (#76).
 - **The previous cover and background stay in the folder** with the date in the name when another picture replaces them; trying several in the same window leaves no copies. Contributed by @Gacek56 (#81).
 - When the generation of the song typed in the form fails or is cancelled, it **goes back to the form** to be fixed and tried again (unless another song was typed meanwhile). Contributed by @Gacek56 (#79).
+- **Update AI tools** first shows what would change (current → new version of each package, installing nothing) and, at the end, what really changed. When everything is up to date, **Reinstall anyway** still runs the setup, which also repairs missing files. Contributed by @Gacek56 (#80).
 
 ## [2.19.0] - 2026-12-30
 
