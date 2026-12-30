@@ -4,6 +4,14 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Não lançado]
+
+### Adicionado
+
+- **Cópias de segurança datadas** na Revisão: o 1º Salvar depois de abrir guarda o `.txt` e o `song_data.json` anteriores com a data no nome (`.bak`, que o jogo ignora), e o botão **Cópias...** lista e restaura qualquer uma (a versão atual vira outra cópia, então dá para desfazer). Gerar de novo também guarda cópia datada, em vez de sobrescrever a única. Contribuição de @Gacek56 (#76).
+- **Capa e fundo anteriores ficam na pasta** com a data no nome quando outra imagem os substitui; trocar várias vezes na mesma janela não deixa cópias. Contribuição de @Gacek56 (#81).
+- Quando a geração da música digitada falha ou é cancelada, ela **volta ao formulário** para corrigir e tentar de novo (se outra música ainda não foi digitada). Contribuição de @Gacek56 (#79).
+
 ## [2.19.0] - 2026-12-30
 
 Quatro contribuições de @Gacek56: testar a música no UltraStar Deluxe, quadro do vídeo como capa ou fundo, curva da voz na Revisão e as preposições do polonês.

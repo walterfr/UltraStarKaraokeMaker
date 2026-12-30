@@ -4,6 +4,14 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Unreleased]
+
+### Added
+
+- **Dated backups** in Review: the first Save after opening keeps the previous `.txt` and `song_data.json` with the date in the name (`.bak`, ignored by the game), and the **Backups...** button lists and restores any of them (the current version becomes another backup, so it can be undone). Generating again also keeps a dated copy instead of overwriting the single one. Contributed by @Gacek56 (#76).
+- **The previous cover and background stay in the folder** with the date in the name when another picture replaces them; trying several in the same window leaves no copies. Contributed by @Gacek56 (#81).
+- When the generation of the song typed in the form fails or is cancelled, it **goes back to the form** to be fixed and tried again (unless another song was typed meanwhile). Contributed by @Gacek56 (#79).
+
 ## [2.19.0] - 2026-12-30
 
 Four contributions by @Gacek56: test the song in UltraStar Deluxe, a video frame as cover or background, the voice curve in Review and Polish prepositions.
