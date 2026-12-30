@@ -414,7 +414,7 @@ function App() {
     } else if (s === "assets") {
       setAnalysis({
         found: true, source: "txt", title: "Beat Acelerado", artist: "Metrô",
-        hasCover: true, hasBg: false, hasVideo: false,
+        hasCover: true, hasBg: false, hasVideo: false, coverPath: null, bgPath: null, videoPath: null,
         txtPath: "D:\\x\\Metrô - Beat Acelerado.txt", dir: "D:\\x",
       });
     }
@@ -1331,6 +1331,12 @@ function App() {
     setAnalysis({ ...a, dir: selected });
   }
 
+  // Um arquivo do pacote mudou: lê de novo, se o painel ainda mostra essa música.
+  async function refreshAnalysis(dir: string) {
+    const a = await invoke<PackageAnalysis>("analyze_package", { dir });
+    setAnalysis((cur) => (cur?.dir === dir ? { ...a, dir } : cur));
+  }
+
   // Baixa os assets que faltam e re-analisa (para o painel refletir o que veio).
   async function downloadMissingAssets() {
     if (!analysis) return;
@@ -1404,7 +1410,8 @@ function App() {
         fetchingAssets={fetchingAssets}
         onDownloadMissing={downloadMissingAssets}
         onEditNotes={() => { setReviewDir(analysis.dir); setAnalysis(null); }}
-        onCoverApplied={(c) => setAnalysis({ ...analysis, hasCover: !!c.cover, hasBg: !!c.bg })}
+        onCoverApplied={() => void refreshAnalysis(analysis.dir)}
+        onMediaChanged={() => refreshAnalysis(analysis.dir)}
         onClose={() => { setAnalysis(null); setAssetMsg(null); }}
       />
     );

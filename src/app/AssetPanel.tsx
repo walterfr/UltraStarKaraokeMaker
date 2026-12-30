@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "../i18n";
 import type { PackageAnalysis } from "./types";
+import MediaTiles from "./MediaTiles";
 import CoverButton from "./CoverButton";
 import type { AppliedCover } from "./CoverDialog";
 
@@ -13,6 +15,7 @@ export default function AssetPanel({
   onDownloadMissing,
   onEditNotes,
   onCoverApplied,
+  onMediaChanged,
   onClose,
 }: {
   analysis: PackageAnalysis & { dir: string };
@@ -21,6 +24,7 @@ export default function AssetPanel({
   onDownloadMissing: () => void;
   onEditNotes: () => void;
   onCoverApplied: (cover: AppliedCover) => void;
+  onMediaChanged: () => Promise<void>;
   onClose: () => void;
 }) {
   const { t, lang } = useI18n();
@@ -29,19 +33,16 @@ export default function AssetPanel({
     !analysis.hasBg && t("assetBg"),
     !analysis.hasVideo && t("assetVideo"),
   ].filter(Boolean) as string[];
+  const [mediaBusy, setMediaBusy] = useState(false);
   return (
     <div className="asset-panel">
       <h2>{analysis.artist || "—"} — {analysis.title || "—"}</h2>
       <p className="subtitle">
         {analysis.source === "txt" ? t("reviewThirdParty") : t("reviewOurs")}
       </p>
-      <ul className="asset-list">
-        <li className={analysis.hasCover ? "have" : "miss"}>{analysis.hasCover ? "✓" : "○"} {t("assetCover")}</li>
-        <li className={analysis.hasBg ? "have" : "miss"}>{analysis.hasBg ? "✓" : "○"} {t("assetBg")}</li>
-        <li className={analysis.hasVideo ? "have" : "miss"}>{analysis.hasVideo ? "✓" : "○"} {t("assetVideo")}</li>
-      </ul>
+      <MediaTiles analysis={analysis} disabled={fetchingAssets} busy={mediaBusy} onBusy={setMediaBusy} onChanged={onMediaChanged} />
       {assetMsg && <p className="field-hint">{assetMsg}</p>}
-      <div className="asset-actions">
+      <div className="asset-actions" inert={mediaBusy}>
         {missing.length > 0 && (
           <button className="submit-button compact" onClick={onDownloadMissing} disabled={fetchingAssets}>
             {fetchingAssets ? t("assetDownloading") : t("assetDownloadMissing", { list: missing.join(", ") })}

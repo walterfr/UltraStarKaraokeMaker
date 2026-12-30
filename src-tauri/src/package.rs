@@ -57,6 +57,10 @@ pub struct PackageAnalysis {
     has_cover: bool,
     has_bg: bool,
     has_video: bool,
+    /// Caminhos completos dos três, para as prévias do painel.
+    cover_path: Option<String>,
+    bg_path: Option<String>,
+    video_path: Option<String>,
     /// Caminho do .txt quando source == "txt" (para inserir os headers
     /// #COVER/#VIDEO/#BACKGROUND ao baixar o asset).
     txt_path: Option<String>,
@@ -91,6 +95,11 @@ fn asset_present(dir: &Path, name: &Option<String>) -> bool {
         .unwrap_or(false)
 }
 
+fn asset_path(dir: &Path, name: &Option<String>) -> Option<String> {
+    let name = name.as_ref().filter(|_| asset_present(dir, name))?;
+    Some(dir.join(name).to_string_lossy().to_string())
+}
+
 #[tauri::command]
 pub fn analyze_package(dir: String) -> PackageAnalysis {
     let d = PathBuf::from(&dir);
@@ -102,6 +111,9 @@ pub fn analyze_package(dir: String) -> PackageAnalysis {
         has_cover: false,
         has_bg: false,
         has_video: false,
+        cover_path: None,
+        bg_path: None,
+        video_path: None,
         txt_path: None,
     };
 
@@ -117,6 +129,9 @@ pub fn analyze_package(dir: String) -> PackageAnalysis {
                 has_cover: asset_present(&d, &song.cover_filename),
                 has_bg: asset_present(&d, &song.background_filename),
                 has_video: asset_present(&d, &song.video_filename),
+                cover_path: asset_path(&d, &song.cover_filename),
+                bg_path: asset_path(&d, &song.background_filename),
+                video_path: asset_path(&d, &song.video_filename),
                 txt_path: None,
             };
         }
@@ -134,6 +149,9 @@ pub fn analyze_package(dir: String) -> PackageAnalysis {
             has_cover: asset_present(&d, &get("COVER")),
             has_bg: asset_present(&d, &get("BACKGROUND")),
             has_video: asset_present(&d, &get("VIDEO")),
+            cover_path: asset_path(&d, &get("COVER")),
+            bg_path: asset_path(&d, &get("BACKGROUND")),
+            video_path: asset_path(&d, &get("VIDEO")),
             txt_path: Some(p.to_string_lossy().to_string()),
         };
     }
