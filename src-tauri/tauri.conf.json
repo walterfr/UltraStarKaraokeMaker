@@ -15,9 +15,15 @@
       "nsis": {
         "installMode": "perMachine",
         "languages": [
+          "English",
           "PortugueseBR",
-          "English"
-        ]
+          "Polish"
+        ],
+        "displayLanguageSelector": true,
+        "installerHooks": "nsis-hooks.nsh",
+        "customLanguageFiles": {
+          "Polish": "nsis-Polish.nsh"
+        }
       }
     },
     "icon": [

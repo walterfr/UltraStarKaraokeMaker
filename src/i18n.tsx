@@ -1,9 +1,9 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 
 // i18n leve, sem dependências: dicionário tipado + contexto React.
 // - Idioma padrão: o do sistema (navigator.language) na primeira execução -
-//   cobre a "escolha na instalação" (o instalador NSIS já é PT-BR/EN e o
-//   Windows do usuário define o idioma inicial do app).
+//   ou o escolhido no instalador do Windows (installer_language no Rust).
 // - Trocável a qualquer momento pelo seletor no cabeçalho; persiste em
 //   localStorage.
 // - Placeholders com {nome}, substituídos via o parâmetro `vars` de t().
@@ -1595,12 +1595,16 @@ export type StrKey = keyof (typeof STRINGS)["pt"];
 
 const LANG_KEY = "uskmaker-ui-lang";
 
-function detectLang(): Lang {
+const isLang = (v: unknown): v is Lang => v === "pt" || v === "en" || v === "pl";
+
+function savedLang(): Lang | null {
   const saved = localStorage.getItem(LANG_KEY);
-  if (saved === "pt" || saved === "en" || saved === "pl") return saved;
-  const system = navigator.language?.toLowerCase() ?? "";
-  if (system.startsWith("pl")) return "pl";
-  return system.startsWith("pt") ? "pt" : "en";
+  return isLang(saved) ? saved : null;
+}
+
+function detectLang(): Lang {
+  const system = navigator.language?.toLowerCase().slice(0, 2);
+  return savedLang() ?? (isLang(system) ? system : "en");
 }
 
 interface I18nValue {
@@ -1612,11 +1616,27 @@ interface I18nValue {
 const I18nContext = createContext<I18nValue | null>(null);
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
+  const chosen = useRef(savedLang() !== null); // read before the effect below saves it
   const [lang, setLangState] = useState<Lang>(detectLang);
+
+  // First start: the language picked in the Windows installer wins over the system one.
+  useEffect(() => {
+    if (chosen.current) return;
+    invoke<string | null>("installer_language")
+      .then((picked) => {
+        if (!chosen.current && isLang(picked)) setLangState(picked);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     localStorage.setItem(LANG_KEY, lang);
   }, [lang]);
+
+  const setLang = (l: Lang) => {
+    chosen.current = true;
+    setLangState(l);
+  };
 
   const t = (key: StrKey, vars?: Record<string, string | number>): string => {
     let s: string = STRINGS[lang][key] ?? STRINGS.pt[key] ?? key;
@@ -1628,7 +1648,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     return s;
   };
 
-  return <I18nContext.Provider value={{ lang, setLang: setLangState, t }}>{children}</I18nContext.Provider>;
+  return <I18nContext.Provider value={{ lang, setLang, t }}>{children}</I18nContext.Provider>;
 }
 
 export function useI18n(): I18nValue {
