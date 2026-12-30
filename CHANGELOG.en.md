@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **The previous cover and background stay in the folder** with the date in the name when another picture replaces them; trying several in the same window leaves no copies. Contributed by @Gacek56 (#81).
 - When the generation of the song typed in the form fails or is cancelled, it **goes back to the form** to be fixed and tried again (unless another song was typed meanwhile). Contributed by @Gacek56 (#79).
 - **Update AI tools** first shows what would change (current → new version of each package, installing nothing) and, at the end, what really changed. When everything is up to date, **Reinstall anyway** still runs the setup, which also repairs missing files. Contributed by @Gacek56 (#80).
+- **Section headers and languages in the lyrics**: lines like `[Chorus]` are ignored, and tags like `[EN]` mark parts in another language (syllable splitting, numbers and romanization; the aligner stays in the song language). Contributed by @Gacek56 (#75).
+- **Download what's missing** uses the video from the song's own link; without a link it shows up to five videos to choose from, closest in length first. Contributed by @Gacek56 (#82).
+- **Windows installer in Polish and with a choice of language** in the first window (English when Windows is in none of the three); the program starts in the chosen language. Updates do not stop at this window. Contributed by @Gacek56 (#83).
 
 ## [2.19.0] - 2026-12-30
 

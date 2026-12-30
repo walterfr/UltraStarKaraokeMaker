@@ -12,6 +12,9 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - **Capa e fundo anteriores ficam na pasta** com a data no nome quando outra imagem os substitui; trocar várias vezes na mesma janela não deixa cópias. Contribuição de @Gacek56 (#81).
 - Quando a geração da música digitada falha ou é cancelada, ela **volta ao formulário** para corrigir e tentar de novo (se outra música ainda não foi digitada). Contribuição de @Gacek56 (#79).
 - **Atualizar ferramentas de IA** mostra antes o que vai mudar (versão atual → nova de cada pacote, sem instalar nada) e, no fim, o que de fato mudou. Quando tudo já está em dia, **Reinstalar mesmo assim** continua rodando o setup, que também repara arquivos que faltam. Contribuição de @Gacek56 (#80).
+- **Títulos de seção e idiomas na letra**: linhas como `[Refrão]` são ignoradas, e tags como `[EN]` indicam trechos em outro idioma (divisão em sílabas, números e romanização; o alinhador segue no idioma da música). Contribuição de @Gacek56 (#75).
+- **Baixar o que falta** usa o vídeo do link da própria música; sem link, mostra até cinco vídeos para escolher, os de duração mais próxima primeiro. Contribuição de @Gacek56 (#82).
+- **Instalador do Windows em polonês e com escolha do idioma** na primeira janela (inglês quando o Windows não está em nenhum dos três); o programa abre no idioma escolhido. Atualizações não param nessa janela. Contribuição de @Gacek56 (#83).
 
 ## [2.19.0] - 2026-12-30
 
