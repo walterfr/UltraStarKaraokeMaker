@@ -1,4 +1,4 @@
-//! "Text encoding": checks and corrects the .txt files of a song folder. The
+//! "Text encoding": checks, corrects and restores the .txt files of songs. The
 //! work is done by pipeline/song_encoding.py; here is only the call.
 
 use std::process::Stdio;
@@ -9,20 +9,23 @@ use tokio::process::Command;
 
 #[cfg(windows)]
 use crate::platform::CREATE_NO_WINDOW;
-use crate::{resolve_sidecar, tr, tr_err};
+use crate::{platform, resolve_sidecar, tr, tr_err};
 
-/// `action`: "check", "preview" or "convert"; `plan` is the input of the
-/// script. Progress goes out in the "encoding-progress" event.
+/// `action` and `plan` are the input of the script. Progress goes out in the "encoding-progress" event.
 #[tauri::command]
 pub async fn song_encoding(
     app: tauri::AppHandle,
     window: Window,
     action: String,
-    plan: serde_json::Value,
+    mut plan: serde_json::Value,
     lang: String,
 ) -> Result<serde_json::Value, String> {
     let failed = |e: std::io::Error| tr_err(&lang, "song_encoding", &e);
     let (code_dir, python) = resolve_sidecar(&app, &lang)?;
+    // the log of a run without a backup goes with the other logs
+    if let Some(dir) = platform::data_dir() {
+        plan["logDir"] = serde_json::json!(dir.join("logs"));
+    }
     // a file: thousands of songs do not fit in a command line
     let file = std::env::temp_dir().join(format!("uskmaker_encoding_{}.json", std::process::id()));
     std::fs::write(&file, plan.to_string()).map_err(failed)?;
@@ -52,6 +55,8 @@ pub async fn song_encoding(
     let error = |text: &str| Err(tr(&lang, "song_encoding").replace("{err}", text));
     match result {
         Some(json) => match json.get("error").and_then(|e| e.as_str()) {
+            Some("no_backup") => Err(tr(&lang, "enc_no_backup").to_string()),
+            Some("bad_backup") => Err(tr(&lang, "enc_bad_backup").to_string()),
             Some(text) => error(text),
             None => Ok(json),
         },

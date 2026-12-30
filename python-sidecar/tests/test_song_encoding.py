@@ -98,6 +98,9 @@ def test_the_view_of_the_game():
 
 @pytest.fixture
 def run(tmp_path, monkeypatch):
+    names = iter(f"2026-01-01_00-00-{i:02d}" for i in range(60))
+    monkeypatch.setattr(S, "stamp", lambda: next(names))
+
     def go(action, **plan):
         p = tmp_path / "plan.json"
         p.write_text(json.dumps(plan), encoding="utf-8")
@@ -124,24 +127,79 @@ def songs(tmp_path):
     return d, files
 
 
-def test_check_and_convert(run, songs):
+def test_backup_is_never_inside_the_songs(tmp_path):
+    d = tmp_path / "songs"
+    for preferred in (tmp_path, d, d / "B"):
+        assert S.backup_base(preferred, [d]) == tmp_path / S.BACKUP_DIR
+    root = tmp_path.anchor
+    assert S.backup_base(Path(root), [Path(root)]) is None
+
+
+def test_the_whole_way(run, songs, tmp_path):
     d, files = songs
-    r = run("check", dir=str(d))
-    assert (r["checked"], r["unreadable"], len(r["files"])) == (4, 0, 3)
-    assert all(f["status"] == "convert" for f in r["files"])
+    base = dict(dirs=[str(d)], backupBase=str(tmp_path))
+    r = run("check", **base)
+    assert (r["checked"], len(r["files"])) == (4, 3) and all(f["status"] == "convert" for f in r["files"])
     assert all(p.read_bytes() == data for p, data in files.values())
+    pick = [dict(file=f["file"], encoding=f["encoding"], md5=f["md5"]) for f in r["files"]]
 
     a, b, c = (files[k][0] for k in "abc")
-    b.with_name("song_data.json").write_text("{}")
     c.write_bytes(files["c"][1] + b"\r\n")  # edited since the check
-    assert run("convert", files=r["files"]) == {"done": 2, "changed": 1, "failed": []}
-    assert a.read_bytes() == song("Święta", "Będę śpiewać całą noc").encode()
-    assert c.read_bytes() == files["c"][1] + b"\r\n"
-    # the previous version stays next to the song, and is no song itself
-    [kept] = a.parent.glob("piosenka ąę.TXT.*.bak")
-    assert kept.read_bytes() == files["a"][1]
-    assert len(list(b.parent.glob("*.bak"))) == 2
-    assert [Path(f["file"]).name for f in run("check", dir=str(d))["files"]] == ["c.txt"]
+    done = run("convert", files=pick, **base)
+    assert (done["done"], done["changed"], done["failed"]) == (2, 1, 0)
+    assert a.read_bytes() == song("Święta", "Będę śpiewać całą noc").encode() and c.read_bytes() == files["c"][1] + b"\r\n"
+    assert len(run("check", **base)["files"]) == 1
+
+    b.write_bytes(b.read_bytes() + b"\r\n")  # edited since the conversion
+    [backup] = run("backups", **base)["backups"]
+    assert backup["count"] == 2 and not backup["full"]
+    rows = {f["title"]: f for f in run("open", dir=backup["dir"])["files"]}
+    assert (rows["Święta"]["state"], rows["Święta"]["selected"], rows["Święta"]["what"], rows["Święta"]["from"]) == ("ready", True, ["encoding"], "CP1250")
+    assert (rows["Źródło"]["state"], rows["Źródło"]["selected"]) == ("changed", False)
+    r = run("restore", dir=backup["dir"], files=[rows["Święta"]])
+    assert r["done"] == 1 and a.read_bytes() == files["a"][1]
+    rows = {f["title"]: f for f in run("open", dir=backup["dir"])["files"]}
+    assert rows["Święta"]["state"] == "original"
+    a.write_bytes(b"#TITLE:x\n")  # while the list is shown
+    assert run("restore", dir=backup["dir"], files=[rows["Święta"]])["changed"] == 1
+    a.unlink()
+    states = {f["title"]: f["state"] for f in run("open", dir=backup["dir"])["files"]}
+    assert states["Święta"] == "missing"
+    a.parent.rmdir()
+    assert "noFolder" in {f["state"] for f in run("open", dir=backup["dir"])["files"]}
+
+
+def test_copy_of_everything_and_the_history(run, songs, tmp_path):
+    d, files = songs
+    base = dict(dirs=[str(d)], backupBase=str(d))
+    full = run("copy", **base)
+    assert full["done"] == 4 and full["backup"].endswith("_full")
+    for fields in ([], ["ENCODING"]):  # two conversions
+        r = run("check", fields=fields, **base)
+        run("convert", fields=fields, files=r["files"], **base)
+    backups = run("backups", **base)["backups"]
+    assert [b["full"] for b in backups] == [False, False, True]
+    third, second, first = ({f["file"]: f for f in run("open", dir=b["dir"])["files"]} for b in backups)
+    b = str(files["b"][0])
+    assert (third[b]["state"], third[b]["what"], third[b]["fields"]) == ("ready", ["fields"], "ENCODING")
+    assert second[b]["state"] == "tool" and first[b]["state"] == "tool" and first[b]["what"] == ["encoding", "fields"]
+    run("restore", dir=backups[2]["dir"], files=[f for f in first.values() if f["selected"]])
+    assert all(p.read_bytes() == data for p, data in files.values())
+
+
+def test_without_a_backup_there_is_a_log(run, songs, tmp_path):
+    d, _ = songs
+    r = run("check", dirs=[str(d)])
+    done = run("convert", dirs=[str(d)], backup=False, logDir=str(tmp_path / "logs"), files=r["files"])
+    assert done["done"] == 3 and done["backup"] is None and "CP1250 -> UTF-8" in open(done["log"], encoding="utf-8").read()
+
+
+def test_nothing_changes_when_the_backup_fails(run, songs, tmp_path):
+    d, files = songs
+    (tmp_path / S.BACKUP_DIR).write_text("a file, not a folder")
+    r = run("check", dirs=[str(d)])
+    assert run("convert", dirs=[str(d)], backupBase=str(tmp_path), files=r["files"])["error"] == "no_backup"
+    assert all(p.read_bytes() == data for p, data in files.values())
 
 
 def test_another_encoding_chosen_by_the_user(run, songs):
@@ -150,14 +208,3 @@ def test_another_encoding_chosen_by_the_user(run, songs):
     assert r["title"] != "Święta" and r["encoding"] == "ISO-8859-2"
     assert run("preview", file=f, encoding="CP1250")["title"] == "Święta"
     assert run("preview", file=f, encoding="UTF-8")["status"] == "uncertain"
-
-
-def test_nothing_changes_when_the_backup_fails(run, songs, monkeypatch):
-    d, files = songs
-
-    def full(*_):
-        raise OSError("disk full")
-    monkeypatch.setattr(S.shutil, "copyfile", full)
-    r = run("convert", files=run("check", dir=str(d))["files"])
-    assert r["done"] == 0 and len(r["failed"]) == 3
-    assert all(p.read_bytes() == data for p, data in files.values())
