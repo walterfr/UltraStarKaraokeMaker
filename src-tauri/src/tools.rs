@@ -391,10 +391,19 @@ pub async fn search_covers(
 }
 
 /// Makes the chosen image (link or file) the cover and background of a package.
+/// `again`: "cover"/"background" already chosen in this window; any other file
+/// that is replaced stays in the folder under a dated name.
 #[tauri::command]
-pub async fn apply_cover(app: tauri::AppHandle, dir: String, image: String, lang: String) -> Result<serde_json::Value, String> {
+pub async fn apply_cover(
+    app: tauri::AppHandle,
+    dir: String,
+    image: String,
+    again: Vec<String>,
+    lang: String,
+) -> Result<serde_json::Value, String> {
     let image = format!("--image={image}");
-    run_pick_cover(&app, &["apply", "--out-dir", &dir, &image], &lang, None).await
+    let again = format!("--again={}", again.join(","));
+    run_pick_cover(&app, &["apply", "--out-dir", &dir, &image, &again], &lang, None).await
 }
 
 /// Makes a still of the package's video its cover (cut to a square: x, y, size)
@@ -406,11 +415,13 @@ pub async fn cover_from_video(
     kind: String,
     time: f64,
     crop: Option<[u32; 3]>,
+    again: Vec<String>,
     lang: String,
 ) -> Result<serde_json::Value, String> {
     let time = format!("--time={time}");
     let crop = crop.map(|[x, y, size]| format!("--crop={x},{y},{size}"));
-    let mut args = vec!["frame", "--out-dir", &dir, "--kind", &kind, &time];
+    let again = format!("--again={}", again.join(","));
+    let mut args = vec!["frame", "--out-dir", &dir, "--kind", &kind, &time, &again];
     args.extend(crop.as_deref());
     run_pick_cover(&app, &args, &lang, None).await
 }
