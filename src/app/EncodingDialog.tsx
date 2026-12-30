@@ -3,9 +3,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useI18n } from "../i18n";
-import { ENCODINGS, compareWords, type CheckResult, type EncodingRow, type Piece } from "./encoding";
+import { ENCODINGS, USELESS, compareWords, type CheckResult, type EncodingRow, type Piece } from "./encoding";
 
 const songName = (r: EncodingRow) => [r.artist, r.title].filter(Boolean).join(" – ");
+
+const KEY = "uskmaker-encoding";
+function loadFields(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? "{}").fields ?? [];
+  } catch {
+    return [];
+  }
+}
 
 const Marked = ({ pieces }: { pieces: Piece[] }) => (
   <>{pieces.map((p, i) => (p.differs ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}</>
@@ -16,6 +25,7 @@ const Marked = ({ pieces }: { pieces: Piece[] }) => (
 export default function EncodingDialog({ outDir, onClose }: { outDir: string; onClose: () => void }) {
   const { t, lang } = useI18n();
   const [dir, setDir] = useState(outDir);
+  const [fields, setFields] = useState(loadFields);
   const [result, setResult] = useState<CheckResult | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
@@ -43,15 +53,24 @@ export default function EncodingDialog({ outDir, onClose }: { outDir: string; on
   }
   const call = <R,>(action: string, plan: object) => invoke<R>("song_encoding", { action, plan, lang });
 
-  async function read(folder: string) {
-    const r = await call<CheckResult>("check", { dir: folder });
+  async function read(folder: string, unwanted: string[]) {
+    const r = await call<CheckResult>("check", { dir: folder, fields: unwanted });
     setResult(r);
     setPicked(new Set(r.files.filter((f) => f.status === "convert").map((f) => f.file)));
   }
-  const check = (folder: string) => work(t("encChecking"), async () => {
+  const check = (folder: string, unwanted = fields) => work(t("encChecking"), async () => {
     setNote(null);
-    await read(folder);
+    await read(folder, unwanted);
   });
+
+  function toggleField(name: string) {
+    const next = fields.includes(name) ? fields.filter((f) => f !== name) : [...fields, name];
+    setFields(next);
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ fields: next }));
+    } catch { /* only for this time then */ }
+    if (result) void check(dir, next);
+  }
 
   async function pickDir() {
     const chosen = await open({ directory: true, multiple: false, defaultPath: dir || undefined });
@@ -71,15 +90,15 @@ export default function EncodingDialog({ outDir, onClose }: { outDir: string; on
   }
 
   const tryEncoding = (r: EncodingRow, encoding: string) => work(t("encChecking"), async () => {
-    const next = await call<EncodingRow>("preview", { file: r.file, encoding });
+    const next = await call<EncodingRow>("preview", { file: r.file, encoding, fields });
     setResult((all) => all && { ...all, files: all.files.map((f) => (f.file === r.file ? next : f)) });
     toggle(r.file, next.status === "convert");
   });
 
   const convert = () => work(t("encConverting"), async () => {
     const files = (result?.files ?? []).filter((f) => picked.has(f.file)).map(({ file, encoding, md5 }) => ({ file, encoding, md5 }));
-    const r = await call<{ done: number; changed: number; failed: string[] }>("convert", { files });
-    await read(dir);
+    const r = await call<{ done: number; changed: number; failed: string[] }>("convert", { files, fields });
+    await read(dir, fields);
     const parts = [
       t("encDone", { n: r.done }),
       r.changed > 0 && t("encSkipped", { n: r.changed }),
@@ -101,6 +120,7 @@ export default function EncodingDialog({ outDir, onClose }: { outDir: string; on
     f.status === "unreadable" && t("encRowUnreadable"),
     f.bom && f.encoding === "UTF-8" && t("encRowBom"),
     f.wrongTag && t("encRowTag", { tag: f.wrongTag }),
+    f.fields.length > 0 && t("encRowFields", { list: f.fields.join(", ") }),
   ].filter(Boolean) as string[];
 
   return (
@@ -151,6 +171,16 @@ export default function EncodingDialog({ outDir, onClose }: { outDir: string; on
             })}
           </div>
         )}
+        <details className="enc-fields">
+          <summary title={t("encFieldsHint")}>{t("encFields", { n: fields.length })}</summary>
+          <p className="field-hint">{t("encFieldsHint")}</p>
+          {USELESS.map((f) => (
+            <label key={f}>
+              <input type="checkbox" checked={fields.includes(f)} disabled={!!busy} onChange={() => toggleField(f)} />
+              {f || t("encFieldsEmpty")}
+            </label>
+          ))}
+        </details>
         {files.length > 0 && <p className="field-hint">{t("encHint")}</p>}
         <div className="cover-foot">
           {files.length > 0 && (

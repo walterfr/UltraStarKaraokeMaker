@@ -34,7 +34,7 @@ def test_detected(title, words, codec, extra):
     a = E.analyze(text.encode(codec))
     assert a.status == E.CONVERT
     # several encodings may give the same text; the text is what counts
-    assert E.convert(text.encode(codec), a.encoding) == text.encode()
+    assert E.convert(text.encode(codec), a.encoding, []) == (text.encode(), [])
 
 
 @pytest.mark.parametrize("title,words,codec", [("Μια αγάπη", "για το καλοκαίρι θα είμαι κι εγώ", "cp1253"),
@@ -54,18 +54,18 @@ def test_nothing_to_do(text):
 def test_tags_marks_and_utf16():
     a = E.analyze(song("Święta", "Będę", "#ENCODING:CP1250\r\n").encode("cp1250"))
     assert (a.status, a.encoding) == (E.CONVERT, E.CP1250)
-    assert E.convert(song("Święta", "Będę", "#ENCODING:CP1250\r\n").encode("cp1250"), E.CP1250) == \
+    assert E.convert(song("Święta", "Będę", "#ENCODING:CP1250\r\n").encode("cp1250"), E.CP1250, [])[0] == \
         song("Święta", "Będę", "#ENCODING:UTF8\r\n").encode()
     data = song("Święta", "Będę", "#Encoding: CP1252\n").encode()
     a = E.analyze(data)
     assert (a.status, a.wrong_tag) == (E.CONVERT, "CP1252")
-    assert E.convert(data, E.UTF8) == song("Święta", "Będę", "#Encoding:UTF8\n").encode()
+    assert E.convert(data, E.UTF8, [])[0] == song("Święta", "Będę", "#Encoding:UTF8\n").encode()
     a = E.analyze(song("Święta", "Będę śpiewać całą noc", "#ENCODING:CP1252\r\n").encode("cp1250"))
     assert (a.status, a.encoding) == (E.UNCERTAIN, E.CP1250)
     for data in (E.BOM + song("Święta", "Będę").encode(), song("Święta", "Będę").encode("utf-16")):
         a = E.analyze(data)
         assert a.status == E.CONVERT and a.bom
-        done = E.convert(data, a.encoding)
+        done = E.convert(data, a.encoding, [])[0]
         assert done == song("Święta", "Będę").encode() and E.analyze(done).status == E.OK
 
 
@@ -73,6 +73,16 @@ def test_what_is_not_a_song():
     assert E.analyze("Zażółć gęślą jaźń".encode("cp1250")).status == E.NO_SONG
     assert E.analyze(b"").status == E.NO_SONG
     assert E.analyze(song("A", "b").encode() + b"\0\1\2\0").status == E.UNREADABLE
+
+
+def test_useless_fields():
+    text = ("#TITLE:Żaba\r\n#ENCODING:CP1250\r\n#GENRE:\r\n#ALBUM:Płyta\r\n#RELATIVE:yes\r\n#resolution: 4\r\n#MP3:a.mp3\r\n"
+            ": 0 1 2 #ALBUM:x\r\nE\r\n")
+    data = text.encode("cp1250")
+    done, removed = E.convert(data, E.CP1250, ["ENCODING", "RESOLUTION", ""])
+    assert done.decode() == "#TITLE:Żaba\r\n#ALBUM:Płyta\r\n#RELATIVE:yes\r\n#MP3:a.mp3\r\n: 0 1 2 #ALBUM:x\r\nE\r\n"
+    assert removed == ["#ENCODING:CP1250", "#GENRE:", "#resolution: 4"]
+    assert E.convert(data, E.CP1250, ["ALBUM"])[0].decode() == text.replace("CP1250", "UTF8").replace("#ALBUM:Płyta\r\n", "")
 
 
 def test_the_view_of_the_game():

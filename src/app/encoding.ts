@@ -1,5 +1,8 @@
 // "Text encoding": data of the window and the marking of differences.
 export const ENCODINGS = ["CP1250", "ISO-8859-2", "CP852", "CP1252", "CP1251", "UTF-8", "UTF-16 LE", "UTF-16 BE"];
+/** Header fields the game does not use; "" = every field without a value. */
+export const USELESS = ["ENCODING", "RESOLUTION", "", "ALBUM", "SOURCE", "YOUTUBE", "LENGTH", "FIXER"];
+
 export interface EncodingRow {
   file: string;
   status: "convert" | "uncertain" | "unreadable";
@@ -8,6 +11,7 @@ export interface EncodingRow {
   encoding: string;
   now: string;
   then: string;
+  fields: string[];
   bom: boolean;
   wrongTag: string;
   md5: string;

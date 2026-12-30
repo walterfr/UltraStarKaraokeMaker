@@ -4,12 +4,13 @@ song_encoding.py - finds song files (.txt) that the game shows with wrong
 characters and rewrites them as UTF-8.
 
     python -m pipeline.song_encoding check --plan FILE      changes nothing
-        {"dir"} -> {"checked", "unreadable", "files": [...]}
+        {"dir", "fields"} -> {"checked", "unreadable", "files": [...]}
     python -m pipeline.song_encoding preview --plan FILE    one file, other encoding
-        {"file", "encoding"} -> one row of the list
+        {"file", "encoding", "fields"} -> one row of the list
     python -m pipeline.song_encoding convert --plan FILE
-        {"files": [{"file", "encoding", "md5"}]} -> {"done", "changed", "failed"}
+        {"files": [{"file", "encoding", "md5"}], "fields"} -> {"done", "changed", "failed"}
 
+"fields": header entries the user wants removed, "" = every one without a value.
 The input is a JSON file, because thousands of songs do not fit in a command
 line. Prints JSON lines: {"progress": n}, then the result or {"error": text}.
 Every file keeps its previous version next to it, "Song.txt.<date>.bak".
@@ -63,18 +64,21 @@ def song_files(d: Path, depth: int = 0):
                 yield Path(e.path)
 
 
-def row(path: Path, data: bytes, encoding: str | None = None) -> dict | None:
+def row(path: Path, data: bytes, fields: list[str], encoding: str | None = None) -> dict | None:
     a = E.analyze(data)
     if a.status == E.NO_SONG:
         return None
     out = {"file": str(path), "status": a.status, "artist": "", "title": path.stem, "encoding": "",
-           "now": "", "then": "", "bom": a.bom, "wrongTag": a.wrong_tag, "md5": md5(data)}
+           "now": "", "then": "", "fields": [], "bom": a.bom, "wrongTag": a.wrong_tag, "md5": md5(data)}
     if a.status == E.UNREADABLE and not encoding:
         return out
     out["encoding"] = encoding or a.encoding
     text, ok = E.decode(data, out["encoding"])
     if encoding:  # chosen by the user, so nothing is uncertain any more
         out["status"] = E.CONVERT if ok else E.UNCERTAIN
+    out["fields"] = E.useless_fields(text, fields)[1]
+    if out["status"] == E.OK and out["fields"]:
+        out["status"] = E.CONVERT
     out["artist"], title = E.names_of(text)
     out["title"] = title or path.stem
     if out["status"] != E.OK:
@@ -82,7 +86,7 @@ def row(path: Path, data: bytes, encoding: str | None = None) -> dict | None:
     return out
 
 
-def check(d: Path) -> dict:
+def check(d: Path, fields: list[str]) -> dict:
     rows, checked, unreadable = [], 0, 0
     for n, f in enumerate(song_files(d)):
         if n % 25 == 0:
@@ -91,7 +95,7 @@ def check(d: Path) -> dict:
         if data is None:
             unreadable += 1
             continue
-        r = row(f, data)
+        r = row(f, data, fields)
         if r is None:
             continue
         checked += 1
@@ -114,7 +118,7 @@ def backup(path: Path) -> None:
         shutil.copyfile(p, p.with_name(f"{p.name}.{name}.bak"))
 
 
-def convert(files: list[dict]) -> dict:
+def convert(files: list[dict], fields: list[str]) -> dict:
     done, changed, failed = 0, 0, []
     for n, item in enumerate(files):
         if n % 5 == 0:
@@ -124,13 +128,13 @@ def convert(files: list[dict]) -> dict:
         if data is not None and md5(data) != item["md5"]:
             changed += 1  # edited since the check
             continue
-        new = E.convert(data, item["encoding"]) if data is not None else None
+        made = E.convert(data, item["encoding"], fields) if data is not None else None
         part = path.with_name(path.name + ".tmp")
         try:
-            if new is None:
+            if made is None:
                 raise OSError(f"not readable as {item['encoding']}")
             backup(path)
-            part.write_bytes(new)
+            part.write_bytes(made[0])
             part.replace(path)  # there is always a complete file
             done += 1
         except OSError as e:
@@ -148,13 +152,14 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     try:
         plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+        fields = plan.get("fields") or []
         if args.action == "check":
-            result = check(Path(plan["dir"]))
+            result = check(Path(plan["dir"]), fields)
         elif args.action == "preview":
             path = Path(plan["file"])
-            result = row(path, path.read_bytes(), plan["encoding"])
+            result = row(path, path.read_bytes(), fields, plan["encoding"])
         else:
-            result = convert(plan["files"])
+            result = convert(plan["files"], fields)
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         result = {"error": str(e) or type(e).__name__}

@@ -23,6 +23,9 @@ _TRIED = [CP1252, CP1250, ISO2, CP852, CP1251]  # the order decides a draw
 NO_SONG, OK, CONVERT, UNCERTAIN, UNREADABLE = "none", "ok", "convert", "uncertain", "unreadable"
 BOM = b"\xef\xbb\xbf"
 
+# header fields the game does not use; "" stands for every field without a value
+USELESS = ["ENCODING", "RESOLUTION", "", "ALBUM", "SOURCE", "YOUTUBE", "LENGTH", "FIXER"]
+
 CENTRAL = ("polish", "polski", "czech", "slovak", "hungarian", "croatian", "slovenian", "romanian", "bosnian")
 CYRILLIC = ("russian", "ukrainian", "bulgarian", "belarusian")
 WESTERN = ("german", "french", "spanish", "italian", "portuguese", "dutch", "swedish", "norwegian", "danish",
@@ -249,6 +252,21 @@ def as_the_game(data: bytes) -> str:
     return text if ok else raw.decode("cp1252", errors="replace")
 
 
+def useless_fields(text: str, unwanted: list[str]) -> tuple[str, list[str], list[str]]:
+    """(text without them, their names, the removed lines)."""
+    lines = lines_of(text)
+    n = _header_lines(lines)
+    keep, names, removed = [], [], []
+    for line in lines[:n]:
+        tag = split_tag(line)
+        if tag and tag[0] and (tag[0] in unwanted or (not tag[1] and "" in unwanted)):
+            names.append(tag[0])
+            removed.append(line.rstrip("\r\n"))
+        else:
+            keep.append(line)
+    return "".join(keep + lines[n:]), names, removed
+
+
 def _right_tag(text: str) -> str:
     lines = lines_of(text)
     for i in range(_header_lines(lines)):
@@ -259,10 +277,13 @@ def _right_tag(text: str) -> str:
     return "".join(lines)
 
 
-def convert(data: bytes, encoding: str) -> bytes | None:
-    """UTF-8 without BOM and with a right tag; None = not in this encoding."""
+def convert(data: bytes, encoding: str, unwanted: list[str]) -> tuple[bytes, list[str]] | None:
+    """(UTF-8 without BOM and with a right tag, removed lines); None = cannot be."""
     text, ok = decode(data, encoding)
-    return _right_tag(text).encode("utf-8") if ok else None
+    if not ok:
+        return None
+    text, _, removed = useless_fields(text, unwanted)
+    return _right_tag(text).encode("utf-8"), removed
 
 
 def names_of(text: str) -> tuple[str, str]:

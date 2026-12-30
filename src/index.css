@@ -1869,3 +1869,7 @@ body { overflow: hidden; }
 .enc-now { color: #b9b9c4; }
 .enc-now mark { color: #ff9fa8; }
 .enc-then mark { color: #7ee095; }
+.enc-fields { margin-top: 0.7rem; font-size: 0.88rem; }
+.enc-fields summary { cursor: pointer; }
+.enc-fields label { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0.2rem 1rem 0.2rem 0; cursor: pointer; }
+.enc-fields input { width: auto; margin: 0; }
