@@ -49,6 +49,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod encoding;
 mod midi;
 
 use serde::{Deserialize, Serialize};
@@ -126,6 +127,7 @@ fn tr_pl(key: &str) -> Option<&'static str> {
         "write_file" => "Błąd zapisu '{path}': {err}",
         "write_txt_path" => "Błąd zapisu '{path}': {err}",
         "open_folder" => "Błąd otwierania folderu: {err}",
+        "song_encoding" => "Nie udało się sprawdzić ani poprawić plików piosenek. {err}",
         "setup_spawn" => "Błąd uruchamiania instalacji: {err}",
         "setup_failed" => "Instalacja nie powiodła się. Zobacz log w '{log}'.",
         "read_tags" => "Błąd odczytu tagów pliku: {err}",
@@ -176,6 +178,7 @@ fn tr(lang: &str, key: &str) -> &'static str {
         "write_file" => if en { "Error writing '{path}': {err}" } else { "Erro ao gravar '{path}': {err}" },
         "write_txt_path" => if en { "Error writing '{path}': {err}" } else { "Erro ao escrever '{path}': {err}" },
         "open_folder" => if en { "Error opening the folder: {err}" } else { "Erro ao abrir a pasta: {err}" },
+        "song_encoding" => if en { "The song files could not be checked or corrected. {err}" } else { "Não consegui verificar nem corrigir os arquivos das músicas. {err}" },
         "setup_spawn" => if en { "Error starting the setup: {err}" } else { "Erro ao iniciar o setup: {err}" },
         "setup_failed" => if en { "Setup failed. See the log at '{log}'." } else { "O setup falhou. Veja o log em '{log}'." },
         "read_tags" => if en { "Error reading the file's tags: {err}" } else { "Erro ao ler as tags do arquivo: {err}" },
@@ -1346,6 +1349,7 @@ fn main() {
             package::export_song_midi,
             package::export_song_usdb,
             cancel_pipeline,
+            encoding::song_encoding,
             environment::check_environment,
             environment::torch_cuda_available,
             tools::regenerate_video,

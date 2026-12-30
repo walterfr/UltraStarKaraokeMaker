@@ -17,6 +17,7 @@ export default function AppHeader({
   onInstallOta,
   onUpdateEnv,
   onReviewExisting,
+  onEncoding,
   onAbout,
 }: {
   env: EnvCheck | null;
@@ -30,6 +31,7 @@ export default function AppHeader({
   onInstallOta: () => void;
   onUpdateEnv: () => void;
   onReviewExisting: () => void;
+  onEncoding: () => void;
   onAbout: () => void;
 }) {
   const { t, lang, setLang } = useI18n();
@@ -81,6 +83,9 @@ export default function AppHeader({
         )}
         <button className="mini-button" onClick={onReviewExisting} disabled={isRunning}>
           {t("reviewExisting")}
+        </button>
+        <button className="mini-button" onClick={onEncoding} disabled={isRunning} title={t("encButtonHint")}>
+          {t("encTitle")}
         </button>
         <div className="lang-toggle" role="group" aria-label="Idioma / Language">
           <button className={lang === "pt" ? "active" : ""} onClick={() => setLang("pt")}>
