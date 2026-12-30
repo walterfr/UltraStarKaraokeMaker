@@ -549,10 +549,14 @@ def romanize_notes(notes, language: str) -> None:
     faz nada. Import LAZY por idioma - só paga o custo de quem usar.
     Preserva o espaço à direita, que no UltraStar marca fim de palavra.
     """
-    converter = _make_romanize_converter(language)
-    if converter is None:
-        return
+    converters: dict = {}
     for n in notes:
+        lang = getattr(n, "lang", None) or language  # palavra marcada com "[JA]"
+        if lang not in converters:
+            converters[lang] = _make_romanize_converter(lang)
+        converter = converters[lang]
+        if converter is None:
+            continue
         raw = n.text
         core = raw.strip()
         if not core:

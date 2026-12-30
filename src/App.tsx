@@ -11,7 +11,8 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import ReviewScreen from "./review/ReviewScreen";
 import { useI18n, StrKey } from "./i18n";
 import { isApprovedLrc } from "./review/lrcTiming";
-import { songLanguage, suggestLanguage } from "./langDetect";
+import { songLanguage, suggestLanguage, suspiciousTags } from "./langDetect";
+import { isHeader, sungText, textByLanguage, unknownTags } from "./lyricTags";
 import { lyricsSiteFor } from "./app/lyricsSites";
 import { cleanTitle } from "./app/lyricsMatch";
 import {
@@ -78,7 +79,6 @@ const PIX_PAYLOAD =
 const LYRIC_CHECKS: { pattern: RegExp; key: StrKey }[] = [
   { pattern: /\(\s*\d+\s*[xX]\s*\)|\(\s*[xX]\s*\d+\s*\)/, key: "lyricWarn2x" },
   { pattern: /\(\s*bis\s*\)/i, key: "lyricWarnBis" },
-  { pattern: /^\s*\[[^\]]+\]\s*$/m, key: "lyricWarnSection" },
   { pattern: /\[\d{1,2}:\d{2}/, key: "lyricWarnLrc" },
 ];
 
@@ -119,7 +119,11 @@ function App() {
   const [tagsMsg, setTagsMsg] = useState<string | null>(null);
   const [language, setLanguage] = useState(saved.language ?? "pt");
   // Idioma que a letra parece ter, quando é outro que o escolhido (null = sem aviso).
-  const suggestedLanguage = useMemo(() => suggestLanguage(language, lyricsText), [language, lyricsText]);
+  const suggestedLanguage = useMemo(() => {
+    // the untagged text and what is tagged as the chosen language
+    const parts = textByLanguage(lyricsText);
+    return suggestLanguage(language, (parts.get("") ?? "") + (parts.get(language) ?? ""));
+  }, [language, lyricsText]);
   const lyricsSite = useMemo(
     () => lyricsSiteFor(songLanguage(language, lyricsText, title, artist)),
     [language, lyricsText, title, artist],
@@ -296,9 +300,16 @@ function App() {
   const startedAtRef = useRef(0);
 
   const lyricsInfo = useMemo(() => {
-    const lines = lyricsText.split("\n").filter((l) => l.trim()).length;
-    const words = lyricsText.split(/\s+/).filter(Boolean).length;
+    const sung = sungText(lyricsText); // without headers and language tags
+    const lines = sung.split("\n").filter((l) => l.trim()).length;
+    const words = sung.split(/\s+/).filter(Boolean).length;
     const warnings = LYRIC_CHECKS.filter((c) => c.pattern.test(lyricsText)).map((c) => t(c.key));
+    const unknown = unknownTags(lyricsText);
+    if (unknown.length) warnings.push(t("lyricWarnTag", { tags: unknown.map((c) => `[${c}]`).join(", ") }));
+    if (sung.split("\n").some((l) => /^\s*\[[^\]\d][^\]]*\]\s*$/.test(l) && !isHeader(l))) warnings.push(t("lyricWarnSection"));
+    for (const s of suspiciousTags(lyricsText)) {
+      warnings.push(t("langTagLooksLike", { tag: s.tag.toUpperCase(), lang: languageName(s.looksLike) }));
+    }
     const minutes = trackDuration && trackDuration > 0 ? trackDuration / 60 : 0;
     if (words > 0 && minutes > 0 && words / minutes < MIN_LYRICS_WPM) {
       warnings.push(t("lyricWarnFewWords", { wpm: Math.round(words / minutes) }));

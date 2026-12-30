@@ -83,6 +83,7 @@ import numpy as np
 # "_t" e não "t": neste módulo `t` é nome de variável local (tempo) em vários
 # laços - importar como `t` seria pedir para uma sombra silenciosa.
 from .i18n import t as _t
+from .lyric_tags import TaggedWord, is_header, split_languages, strip_marks, word_language
 from .numerals import expand_numeral
 
 # Fontes de timestamp, da mais confiável para a menos:
@@ -155,7 +156,7 @@ def count_singer_tagged_lines(lyrics_path: Path) -> int:
     text = lyrics_path.read_text(encoding="utf-8")
     return sum(
         1 for line in text.splitlines()
-        if _parse_singer_tag(line.strip())[0] is not None
+        if _parse_singer_tag(strip_marks(line.strip()))[0] is not None
     )
 
 
@@ -211,6 +212,39 @@ def segment_line_words(line: str, language: str | None = None) -> list[str]:
     return tokens
 
 
+def _sung_lines(text: str, language: str | None) -> list[tuple[int, str, list[str]]]:
+    """
+    (singer, text, words) of every sung line, without singer tags,
+    language tags and section headers (lyric_tags.py). The only reader of the
+    lyrics, so that word indices are the same everywhere. The language and the
+    singer go on until the next tag; before the first singer tag it is P1 (o
+    dueto costuma abrir nele).
+    """
+    out: list[tuple[int, str, list[str]]] = []
+    singer = 1
+    lang: str | None = None
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or is_header(line):
+            continue
+        pieces, lang = split_languages(line, lang)
+        words: list[str] = []
+        texts: list[str] = []
+        for i, (piece_lang, piece) in enumerate(pieces):
+            if i == 0:
+                tag, piece = _parse_singer_tag(piece)
+                if tag is not None:
+                    singer = tag
+            piece_words = segment_line_words(piece, piece_lang or language)
+            if piece_lang and piece_lang != (language or "").lower():
+                piece_words = [TaggedWord(w, piece_lang) for w in piece_words]
+            words += piece_words
+            texts.append(piece.strip())
+        if words:
+            out.append((singer, " ".join(t for t in texts if t), words))
+    return out
+
+
 def _load_lyrics_words_with_line_ends(
     lyrics_path: Path,
     language: str | None = None,
@@ -230,19 +264,11 @@ def _load_lyrics_words_with_line_ends(
     line_ends: list[bool] = []
     singers: list[int] = []
 
-    current = 1  # antes de qualquer tag, assume P1 (o dueto costuma abrir nele)
-    for line in text.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        tag, line = _parse_singer_tag(line)
-        if tag is not None:
-            current = tag
-        line_words = segment_line_words(line, language)
+    for singer, _, line_words in _sung_lines(text, language):
         for i, w in enumerate(line_words):
             words.append(w)
             line_ends.append(i == len(line_words) - 1)
-            singers.append(current)
+            singers.append(singer)
 
     return words, line_ends, singers
 
@@ -266,7 +292,7 @@ def parse_lrc(text: str) -> list[tuple[float, str]]:
         if not stamps:
             continue
         # o texto é o que vem depois do último timestamp da linha
-        content = raw[stamps[-1].end():].strip()
+        content = strip_marks(raw[stamps[-1].end():].strip())
         if not content:
             continue
         # Limpa timestamps intra-linha do formato Enhanced LRC (<mm:ss.xx>)
@@ -295,7 +321,7 @@ def parse_enhanced_lrc_words(text: str) -> list[tuple[float, str]]:
         stamps = list(_LRC_TS_RE.finditer(raw))
         if not stamps:
             continue
-        content = raw[stamps[-1].end():].strip()
+        content = strip_marks(raw[stamps[-1].end():].strip())
         if not content or "<" not in content:
             continue
         tokens = re.split(r"(<(?:\d{1,2}):(?:\d{2})(?:[.:](?:\d{1,3}))?>)", content)
@@ -328,17 +354,9 @@ def _lyric_lines_with_start_index(lyrics_path: Path, language: str | None = None
     text = lyrics_path.read_text(encoding="utf-8")
     lines: list[tuple[str, int]] = []
     word_idx = 0
-    for line in text.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        # remove a tag de cantor pra o texto casar com o .lrc e os índices
-        # baterem com _load_lyrics_words_with_line_ends (que também remove)
-        _, line = _parse_singer_tag(line)
-        line_words = segment_line_words(line, language)
-        if line_words:
-            lines.append((line, word_idx))
-            word_idx += len(line_words)
+    for _, line, line_words in _sung_lines(text, language):
+        lines.append((line, word_idx))
+        word_idx += len(line_words)
     return lines
 
 
@@ -780,6 +798,7 @@ def _syllable_weight(word: str, language: str = "pt") -> int:
     Números contam pelo que se CANTA, não pelo que se escreve: "20" não tem
     vogal e pesaria 1, quando "vinte" leva 2 sílabas - e "1985" leva 8, não 1.
     """
+    language = word_language(word, language)
     norm = _normalize_word(word)
     spelled = " ".join(expand_numeral(norm, language))
     return max(1, len(_VOWEL_GROUP_RE.findall(spelled)))
@@ -1179,6 +1198,7 @@ def _alignment_tokens(word: str, language: str) -> list[str]:
     extenso ("20" -> ["vinte"]), o resto passa intacto (com a pontuação
     original - o whisperx já a descarta sozinho).
     """
+    language = word_language(word, language)
     norm = _normalize_word(word)
     pieces = expand_numeral(norm, language)
     return pieces if pieces != [norm] else [word]
@@ -1535,7 +1555,7 @@ def align_lyrics_to_audio(
     if synced_lyrics_path is not None and Path(synced_lyrics_path).exists():
         lrc_text = Path(synced_lyrics_path).read_text(encoding="utf-8")
         lrc_lines = parse_lrc(lrc_text)
-        lyric_lines = _lyric_lines_with_start_index(lyrics_path)
+        lyric_lines = _lyric_lines_with_start_index(lyrics_path, language)
         audio_duration = float(len(audio)) / 16000  # whisperx.audio.SAMPLE_RATE
         approved = lrc_is_approved(lrc_text) or strict_lrc
 

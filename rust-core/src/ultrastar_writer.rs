@@ -51,6 +51,10 @@ pub struct Note {
     /// da Revisão. None = a quebra sai no início da nota seguinte.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub break_beat: Option<i64>,
+    /// Idioma da palavra marcada com "[EN]" na letra; None = o da música.
+    /// Só no JSON, nunca no .txt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
 }
 
 fn default_note_type() -> String {
@@ -619,6 +623,7 @@ impl Song {
                     score: None,
                     singer: current_singer,
                     break_beat: None,
+                    lang: None,
                 });
             }
         }

@@ -321,6 +321,7 @@ def main() -> int:
             source=n.get("source"),
             score=n.get("score"),
             singer=int(n.get("singer", 0)),
+            lang=n.get("lang"),
         )
         for n in song_dict.get("notes", [])
     ]
