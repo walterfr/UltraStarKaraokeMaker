@@ -337,6 +337,7 @@ const STRINGS = {
     resultRegen: "Gerar de novo",
     resultRegenHint: "Volta esta música para o formulário, já preenchida, para você conferir as opções e gerar de novo. A separação da voz varia a cada tentativa — se saiu ruim, a próxima costuma melhorar. Para acertar trechos, prefira a Revisão. Com \"Remover intermediários\" ligado, refazer recomeça do zero (separação inclusa); desligue a opção para regerar mais rápido.",
     regenFormReady: "Formulário preenchido com a última música — confira as opções e aperte Gerar.",
+    formBackAfterError: "A música voltou ao formulário. Corrija ou clique em Gerar para tentar de novo.",
     resultNewSong: "Nova música",
 
     // ---- revisão ----
@@ -868,6 +869,7 @@ const STRINGS = {
     resultRegen: "Generate again",
     resultRegenHint: "Puts this song back into the form, filled in, so you can check the options and generate again. Vocal separation varies each attempt — if it came out bad, the next one usually improves. To fix specific parts, prefer Review. With \"Remove intermediate files\" on, generating again starts from scratch (separation included); turn the option off to regenerate faster.",
     regenFormReady: "Form filled in with the last song — check the options and press Generate.",
+    formBackAfterError: "The song is back in the form. Fix it or click Generate to try again.",
     resultNewSong: "New song",
 
     revTitle: "Review",
@@ -1379,6 +1381,7 @@ const STRINGS = {
     resultRegen: "Generuj ponownie",
     resultRegenHint: "Wstawia tę piosenkę z powrotem do wypełnionego formularza, żeby można było sprawdzić opcje i wygenerować ponownie. Rozdzielenie wokalu różni się za każdym razem: jeśli wyszło źle, następna próba zwykle jest lepsza. Do poprawiania fragmentów lepsza jest korekta. Przy włączonej opcji „Po zakończeniu usuń pliki robocze” generowanie zaczyna się od zera (razem z rozdzieleniem). Wyłącz ją, żeby generować szybciej.",
     regenFormReady: "Formularz wypełniony ostatnią piosenką. Sprawdź opcje i kliknij Generuj.",
+    formBackAfterError: "Dane piosenki wróciły do formularza. Popraw je albo kliknij Generuj, żeby spróbować ponownie.",
     resultNewSong: "Nowa piosenka",
     revTitle: "Korekta",
     revLoading: "Wczytywanie paczki...",
