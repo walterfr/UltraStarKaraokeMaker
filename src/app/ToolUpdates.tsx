@@ -32,7 +32,12 @@ export default function ToolUpdates({ state, onInstall, onClose }: {
   return (
     <div className={`${failed ? "error-box" : "info-box"} tool-updates`} role="status">
       <div>
-        {state.step === "current" && t("updateCurrent")}
+        {state.step === "current" && (
+          <>
+            {t("updateCurrent")}
+            <small>{t("updateRepairHint")}</small>
+          </>
+        )}
         {state.step === "unsupported" && t("updateUnsupported")}
         {state.step === "error" && t("updateCheckFailed")}
         {state.step === "found" && (
@@ -54,6 +59,8 @@ export default function ToolUpdates({ state, onInstall, onClose }: {
         )}
       </div>
       <div className="tool-updates-actions">
+        {/* the setup also repairs a broken environment, so it stays available */}
+        {state.step === "current" && <button className="secondary" onClick={onInstall}>{t("updateReinstall")}</button>}
         {canInstall && (
           <button className="submit-button compact" onClick={onInstall}>{t("updateInstall")}</button>
         )}
