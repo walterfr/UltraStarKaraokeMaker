@@ -1329,6 +1329,7 @@ fn main() {
             tools::fetch_package_assets,
             tools::search_covers,
             tools::apply_cover,
+            tools::cover_from_video,
             tools::open_image_search,
             tools::open_lyrics_search,
             package::load_song,

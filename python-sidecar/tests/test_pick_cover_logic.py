@@ -2,6 +2,8 @@
 import base64
 import io
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -69,3 +71,25 @@ def test_language_comes_from_the_package(tmp_path):
     assert pick_cover._language(d, txt) == "Polish"
     (d / "song_data.json").write_text('{"language": "pt"}', encoding="utf-8")
     assert pick_cover._language(d, txt) == "pt"
+
+
+def test_frame_of_the_video(tmp_path):
+    if not shutil.which("ffmpeg"):
+        return
+    d = _package(tmp_path)
+    clip = ["-f", "lavfi", "-i", "color=red:s=640x360:r=25:d=2", "-f", "lavfi", "-i", "color=blue:s=640x360:r=25:d=2"]
+    subprocess.run(["ffmpeg", "-v", "error", *clip, "-filter_complex", "[0][1]concat=n=2", "-c:v", "mpeg4", "-q:v", "2",
+                    str(d / "v.mp4")], check=True)
+    assert pick_cover.frame(d, "cover", 1, None) == {"error": "image"}  # no #VIDEO yet
+    (d / "y - x.txt").write_text("#VIDEO:v.mp4\n" + CHART, encoding="utf-8")
+
+    r = pick_cover.frame(d, "cover", 1.96, [140, 0, 360])
+    assert r["cover"] == "y - x [CO].jpg" and r["bg"] is None
+    cover = Image.open(d / r["cover"]).convert("RGB")
+    assert cover.size == (360, 360) and cover.getpixel((9, 9))[0] > 200  # the last red frame
+    r = pick_cover.frame(d, "background", 2.0, None)
+    bg = Image.open(d / r["bg"]).convert("RGB")
+    assert bg.size == (640, 360) and bg.getpixel((9, 9))[2] > 200  # the first blue one
+    assert "#BACKGROUND:y - x [BG].jpg\n" in (d / "y - x.txt").read_text(encoding="utf-8")
+    pick_cover.frame(d, "background", 0, None)
+    pick_cover.frame(d, "background", 99, None)

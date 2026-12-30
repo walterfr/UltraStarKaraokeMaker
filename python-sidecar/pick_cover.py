@@ -4,9 +4,11 @@ pick_cover.py - cover candidates to choose from, and applying the chosen one.
 
 USAGE (one JSON on stdout, diagnostics on stderr, network only):
     python pick_cover.py search --out-dir DIR --query "artist title"
-        {"items": [{"source", "label", "url", "thumb"}]}   thumb = local file
+        {"items": [{"source", "label", "url", "thumb"}], "video"}   thumb = local file
     python pick_cover.py apply --out-dir DIR --image URL|FILE
         {"cover", "bg", "cover_url"} or {"error": "download"|"image"}
+    python pick_cover.py frame --out-dir DIR --kind cover|background --time S [--crop X,Y,SIZE]
+        the same answer; a still of the video of the package, cut to a square
 
 --image takes a direct image link, a YouTube link (its thumbnail), a Google
 Images result link, a "data:image/..." link or a file on disk.
@@ -17,6 +19,7 @@ import argparse
 import base64
 import contextlib
 import hashlib
+import io
 import json
 import re
 import subprocess
@@ -31,9 +34,12 @@ sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 import requests  # noqa: E402
 
-from fetch_assets import _base_name, _find_chart_txt, _language, _source_url, _update_json, _upsert_header  # noqa: E402
+from fetch_assets import (  # noqa: E402
+    _base_name, _find_chart_txt, _language, _package_value, _source_url, _update_json, _upsert_header,
+)
 from pipeline.download import _yt_dlp_base_cmd  # noqa: E402
 from pipeline.metadata import _save_cover_image, _youtube_thumbnail, itunes_country  # noqa: E402
+from pipeline.proc_utils import ensure_ffmpeg_on_path, ffmpeg_exe  # noqa: E402
 
 _HEADERS = {"User-Agent": "Mozilla/5.0"}
 _TIMEOUT = 15
@@ -127,7 +133,8 @@ def search(d: Path, query: str) -> dict:
         return {**item, "thumb": str(path)}
 
     with ThreadPoolExecutor(8) as pool:
-        return {"items": [i for i in pool.map(preview, unique) if i]}
+        video = _video(d, txt)
+        return {"items": [i for i in pool.map(preview, unique) if i], "video": str(video) if video else None}
 
 
 def load_image(image: str) -> tuple[bytes, str | None]:
@@ -172,16 +179,77 @@ def apply(d: Path, image: str) -> dict:
     return {"cover": cover.name, "bg": bg.name, "cover_url": url}
 
 
+def _video(d: Path, txt: Path | None) -> Path | None:
+    name = _package_value(d, txt, "video_filename", "VIDEO")
+    return d / name if name and (d / name).is_file() else None
+
+
+def grab(video: Path, time: float, dest: Path) -> None:
+    """The picture on the screen at `time`: every frame of the last second is
+    written over the one before, so the last one that already started stays."""
+    start = max(0.0, time - 1)
+    subprocess.run(
+        [ffmpeg_exe(), "-y", "-v", "error", "-nostdin", "-ss", f"{start:.4f}", "-i", str(video),
+         "-map", "0:v:0", "-t", f"{time - start + 0.0005:.4f}", "-update", "1", str(dest)],
+        capture_output=True, timeout=120)
+
+
+def frame(d: Path, kind: str, time: float, crop: list[int] | None) -> dict:
+    from PIL import Image
+
+    txt = _find_chart_txt(d)
+    video = _video(d, txt)
+    if not video:
+        return {"error": "image"}
+    suffix, header, field, side = {
+        "cover": ("[CO]", "COVER", "cover_filename", 600),
+        "background": ("[BG]", "BACKGROUND", "background_filename", 1280),
+    }[kind]
+    dest = d / f"{_base_name(d)} {suffix}.jpg"
+    with tempfile.TemporaryDirectory() as tmp:
+        still = Path(tmp) / "frame.bmp"
+        grab(video, time, still)
+        if not still.is_file():
+            return {"error": "image"}
+        data = io.BytesIO()
+        with Image.open(still) as im:
+            if crop:
+                x, y, size = crop
+                im = im.crop((x, y, min(im.width, x + size), min(im.height, y + size)))
+            im.convert("RGB").save(data, "PNG")
+        if not _save_cover_image(data.getvalue(), dest, max_side=side):
+            return {"error": "image"}
+    if txt:
+        _upsert_header(txt, header, dest.name)
+    _update_json(d, field, dest.name)
+    if kind == "cover":
+        _update_json(d, "cover_url", None)  # it pointed to the previous cover
+    return {
+        "cover": _package_value(d, txt, "cover_filename", "COVER"),
+        "bg": _package_value(d, txt, "background_filename", "BACKGROUND"),
+        "cover_url": _package_value(d, None, "cover_url", ""),
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("action", choices=["search", "apply"])
+    ap.add_argument("action", choices=["search", "apply", "frame"])
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--query", default="")
     ap.add_argument("--image", default="")
+    ap.add_argument("--kind", choices=["cover", "background"], default="cover")
+    ap.add_argument("--time", type=float, default=0.0)
+    ap.add_argument("--crop", help="x,y,size in pixels of the video")
     args = ap.parse_args()
     with contextlib.redirect_stdout(sys.stderr):
         d = Path(args.out_dir)
-        result = search(d, args.query) if args.action == "search" else apply(d, args.image)
+        if args.action == "search":
+            result = search(d, args.query)
+        elif args.action == "apply":
+            result = apply(d, args.image)
+        else:
+            ensure_ffmpeg_on_path()
+            result = frame(d, args.kind, args.time, [int(v) for v in args.crop.split(",")] if args.crop else None)
     print(json.dumps(result, ensure_ascii=False))
     return 0
 

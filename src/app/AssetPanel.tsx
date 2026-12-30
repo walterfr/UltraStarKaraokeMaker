@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "../i18n";
 import type { PackageAnalysis } from "./types";
 import CoverButton from "./CoverButton";
+import type { AppliedCover } from "./CoverDialog";
 
 // Painel de análise do pacote escolhido: sugere baixar capa/fundo/vídeo que
 // faltam e abre o editor de notas, inclusive para charts importados do .txt.
@@ -19,7 +20,7 @@ export default function AssetPanel({
   fetchingAssets: boolean;
   onDownloadMissing: () => void;
   onEditNotes: () => void;
-  onCoverApplied: () => void;
+  onCoverApplied: (cover: AppliedCover) => void;
   onClose: () => void;
 }) {
   const { t, lang } = useI18n();
