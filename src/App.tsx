@@ -51,6 +51,7 @@ import LogoMark from "./app/LogoMark";
 import AboutDialog from "./app/AboutDialog";
 import LibraryDialog from "./app/LibraryDialog";
 import AssetPanel from "./app/AssetPanel";
+import VideoChoice, { type FoundVideo } from "./app/VideoChoice";
 import QueuePanel from "./app/QueuePanel";
 import { pickGame } from "./app/UltraStarButton";
 import { isYoutubeListPage } from "./app/youtubeLink";
@@ -227,6 +228,7 @@ function App() {
   // sem redigitar. O input é o mesmo objeto que foi para o run_pipeline.
   const [lastGen, setLastGen] = useState<{ input: Record<string, unknown>; artist: string; title: string } | null>(null);
   const [fetchingAssets, setFetchingAssets] = useState(false);
+  const [videoChoice, setVideoChoice] = useState<{ videos: FoundVideo[]; songLength: number | null } | null>(null);
   const [assetMsg, setAssetMsg] = useState<string | null>(null);
 
   // Setup in-app do ambiente de IA (uv + ffmpeg + libs), quando não configurado.
@@ -1332,29 +1334,34 @@ function App() {
   }
 
   // Baixa os assets que faltam e re-analisa (para o painel refletir o que veio).
-  async function downloadMissingAssets() {
+  // `videoUrl`: o vídeo escolhido na lista, quando a gravação não tem link conhecido.
+  async function fetchMissing(videoUrl?: string) {
     if (!analysis) return;
-    const want = [
+    const want = videoUrl ? "video" : [
       !analysis.hasCover && "cover",
       !analysis.hasBg && "bg",
       !analysis.hasVideo && "video",
     ].filter(Boolean).join(",");
     if (!want) return;
+    setVideoChoice(null);
     setFetchingAssets(true);
     setAssetMsg(t("assetDownloading"));
     try {
-      const r = await invoke<{ cover: string | null; bg: string | null; video: string | null; errors: string[] }>(
+      const r = await invoke<{
+        cover: string | null; bg: string | null; video: string | null; errors: string[];
+        videos: FoundVideo[]; duration: number | null;
+      }>(
         "fetch_package_assets",
-        { dir: analysis.dir, title: analysis.title, artist: analysis.artist, want, lang,
+        { dir: analysis.dir, title: analysis.title, artist: analysis.artist, want, videoUrl: videoUrl ?? null, lang,
           ytCookiesBrowser: ytCookiesBrowser || null },
       );
-      const got = [r.cover && "capa", r.bg && "fundo", r.video && "vídeo"].filter(Boolean);
+      const got = [r.cover && t("assetCover"), r.bg && t("assetBg"), r.video && t("assetVideo")].filter(Boolean);
       const a = await invoke<PackageAnalysis>("analyze_package", { dir: analysis.dir });
       setAnalysis({ ...a, dir: analysis.dir });
+      if (r.videos.length > 0) setVideoChoice({ videos: r.videos, songLength: r.duration });
       setAssetMsg(
-        got.length
-          ? t("assetGot", { got: got.join(", ") }) + (r.errors.length ? ` · ${r.errors.join(" · ")}` : "")
-          : (r.errors.join(" · ") || t("assetNone")),
+        [got.length > 0 && t("assetGot", { got: got.join(", ") }), ...r.errors].filter(Boolean).join(" · ")
+          || (r.videos.length > 0 ? null : t("assetNone")),
       );
     } catch (e) {
       setAssetMsg(typeof e === "string" ? e : t("unknownError"));
@@ -1362,6 +1369,8 @@ function App() {
       setFetchingAssets(false);
     }
   }
+
+  const downloadMissingAssets = () => void fetchMissing();
 
   if (reviewDir) {
     return (
@@ -1396,6 +1405,16 @@ function App() {
 
   // Painel de análise do pacote escolhido: sugere baixar capa/fundo/vídeo que
   // faltam e abre o editor de notas, inclusive para charts importados do .txt.
+  if (analysis && videoChoice) {
+    return (
+      <VideoChoice
+        {...videoChoice}
+        onPick={(url) => void fetchMissing(url)}
+        onClose={() => setVideoChoice(null)}
+      />
+    );
+  }
+
   if (analysis) {
     return (
       <AssetPanel
