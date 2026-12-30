@@ -1354,6 +1354,7 @@ fn main() {
             tools::realign_song,
             tools::fetch_video_info,
             tools::update_ytdlp,
+            tools::check_ai_updates,
             tools::fetch_netease_lyrics,
             tools::fetch_youtube_subs,
             approved_lyrics::save_approved_lyrics,

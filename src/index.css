@@ -698,6 +698,13 @@ button.danger:hover {
 .setup-progress {
   margin-top: 0.6rem;
 }
+/* "Update AI tools": what would change */
+.tool-updates { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
+.tool-updates > div:first-child { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
+.tool-updates ul { margin: 0.4rem 0 0; padding-left: 1.1rem; max-height: 9rem; overflow-y: auto; columns: 260px; }
+.tool-updates-actions { display: flex; gap: 0.6rem; }
+.tool-updates .submit-button.compact { margin: 0; width: auto; }
+
 .setup-log {
   margin-top: 0.5rem;
   max-height: 180px;

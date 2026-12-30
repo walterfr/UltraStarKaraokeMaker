@@ -76,8 +76,9 @@ export default function SetupStatus({
           {t("updateErrorPrefix")} {setupError}
         </div>
       )}
-      {setupDone && env?.sidecarOk && (
-        <div className="info-box">{setupMode === "update" ? t("updateDone") : t("setupDone")}</div>
+      {/* the result of an update is shown by ToolUpdates */}
+      {setupDone && env?.sidecarOk && setupMode === "setup" && (
+        <div className="info-box">{t("setupDone")}</div>
       )}
     </>
   );

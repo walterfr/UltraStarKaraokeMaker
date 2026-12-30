@@ -266,6 +266,19 @@ pub async fn update_ytdlp(app: tauri::AppHandle, lang: String) -> Result<serde_j
 }
 
 
+/// What "Update AI tools" would change, without installing anything.
+#[tauri::command]
+pub async fn check_ai_updates(app: tauri::AppHandle, lang: String) -> Result<serde_json::Value, String> {
+    let (code_dir, python_exe) = resolve_sidecar(&app, &lang)?;
+    let mut cmd = Command::new(&python_exe);
+    cmd.args(["-m", "pipeline.check_updates"]).current_dir(&code_dir).env("PYTHONUTF8", "1");
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let out = cmd.output().await.map_err(|e| e.to_string())?;
+    Ok(serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim())
+        .unwrap_or_else(|_| serde_json::json!({ "error": true })))
+}
+
 /// Busca letra sincronizada (.lrc) na NetEase Cloud Music como fallback quando o LRCLIB
 /// não encontrar a faixa. Usa script leve `fetch_netease_lyrics.py` (só urllib).
 #[tauri::command]
