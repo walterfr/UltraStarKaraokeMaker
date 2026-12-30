@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useI18n } from "../i18n";
+import FramePicker, { type FrameKind } from "./FramePicker";
 import { loadSettings } from "./storage";
 
 interface CoverItem {
@@ -12,8 +13,8 @@ interface CoverItem {
 }
 
 export interface AppliedCover {
-  cover: string;
-  bg: string;
+  cover: string | null;
+  bg: string | null;
   cover_url: string | null;
 }
 
@@ -39,6 +40,8 @@ export default function CoverDialog({
   const [applying, setApplying] = useState<string | null>(null);
   const [applied, setApplied] = useState<string | null>(null);
   const [link, setLink] = useState("");
+  const [video, setVideo] = useState<string | null>(null);
+  const [pickingFrame, setPickingFrame] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -57,10 +60,11 @@ export default function CoverDialog({
     setSearching(true);
     setError(null);
     try {
-      const r = await invoke<{ items: CoverItem[] }>("search_covers", {
+      const r = await invoke<{ items: CoverItem[]; video: string | null }>("search_covers", {
         dir, query, lang, ytCookiesBrowser: loadSettings().ytCookiesBrowser || null,
       });
       setItems(r.items);
+      setVideo(r.video);
     } catch (e) {
       setError(typeof e === "string" ? e : t("unknownError"));
     } finally {
@@ -75,13 +79,18 @@ export default function CoverDialog({
     void search();
   }, []);
 
-  async function apply(image: string) {
+  const apply = (image: string) => save(image, "apply_cover", { image });
+
+  const applyFrame = (kind: FrameKind, time: number, crop: [number, number, number] | null) =>
+    save("frame", "cover_from_video", { kind, time, crop });
+
+  async function save(image: string, command: string, args: Record<string, unknown>) {
     if (applying || !image.trim()) return;
     setApplying(image);
     setApplied(null);
     setError(null);
     try {
-      const r = await invoke<AppliedCover & { error?: string }>("apply_cover", { dir, image, lang });
+      const r = await invoke<AppliedCover & { error?: string }>(command, { dir, lang, ...args });
       if (r.error) {
         setError(t(r.error === "image" ? "coverBadImage" : "coverDownloadFailed"));
         return;
@@ -118,47 +127,58 @@ export default function CoverDialog({
         onClick={(e) => e.stopPropagation()}
       >
         <h2>{t("coverTitle")}</h2>
-        <p className="field-hint">{t("coverHint")}</p>
-        <form className="cover-row" onSubmit={(e) => { e.preventDefault(); void search(); }}>
-          <input autoFocus value={query} aria-label={t("coverSearch")} onChange={(e) => setQuery(e.target.value)} />
-          <button type="submit" className="secondary" disabled={searching || !query.trim()}>
-            {searching ? t("coverSearching") : t("coverSearch")}
-          </button>
-        </form>
-        <div className="cover-grid" aria-busy={searching}>
-          {searching && <p className="field-hint">{t("coverSearching")}</p>}
-          {!searching && items?.length === 0 && <p className="field-hint">{t("coverNone")}</p>}
-          {!searching && items?.map((it) => {
-            const source = it.source === "own" ? t("coverOwnVideo") : it.source;
-            return (
-              <button
-                key={it.thumb}
-                className={`cover-item${applied === it.url ? " chosen" : ""}`}
-                title={it.label || source}
-                disabled={applying !== null}
-                onClick={() => void apply(it.url)}
-              >
-                <img src={convertFileSrc(it.thumb)} alt={it.label || source} />
-                <span>{applying === it.url ? t("coverApplying") : applied === it.url ? `✓ ${source}` : source}</span>
+        {pickingFrame && video ? (
+          <FramePicker video={video} saving={applying !== null} onSave={(...a) => void applyFrame(...a)} />
+        ) : (
+          <>
+            <p className="field-hint">{t("coverHint")}</p>
+            <form className="cover-row" onSubmit={(e) => { e.preventDefault(); void search(); }}>
+              <input autoFocus value={query} aria-label={t("coverSearch")} onChange={(e) => setQuery(e.target.value)} />
+              <button type="submit" className="secondary" disabled={searching || !query.trim()}>
+                {searching ? t("coverSearching") : t("coverSearch")}
               </button>
-            );
-          })}
-        </div>
-        <form className="cover-row" onSubmit={(e) => { e.preventDefault(); void apply(link); }}>
-          <button type="button" className="secondary" onClick={searchGoogle} disabled={!query.trim()}>
-            {t("coverGoogle")}
-          </button>
-          <input value={link} placeholder={t("coverLinkPlaceholder")} aria-label={t("coverLinkPlaceholder")}
-            onChange={(e) => setLink(e.target.value)} />
-          <button type="submit" className="secondary" disabled={applying !== null || !link.trim()}>
-            {t("coverUseLink")}
-          </button>
-        </form>
-        <p className="field-hint">{t("coverGoogleHint")}</p>
+            </form>
+            <div className="cover-grid" aria-busy={searching}>
+              {searching && <p className="field-hint">{t("coverSearching")}</p>}
+              {!searching && items?.length === 0 && <p className="field-hint">{t("coverNone")}</p>}
+              {!searching && items?.map((it) => {
+                const source = it.source === "own" ? t("coverOwnVideo") : it.source;
+                return (
+                  <button
+                    key={it.thumb}
+                    className={`cover-item${applied === it.url ? " chosen" : ""}`}
+                    title={it.label || source}
+                    disabled={applying !== null}
+                    onClick={() => void apply(it.url)}
+                  >
+                    <img src={convertFileSrc(it.thumb)} alt={it.label || source} />
+                    <span>{applying === it.url ? t("coverApplying") : applied === it.url ? `✓ ${source}` : source}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <form className="cover-row" onSubmit={(e) => { e.preventDefault(); void apply(link); }}>
+              <button type="button" className="secondary" onClick={searchGoogle} disabled={!query.trim()}>
+                {t("coverGoogle")}
+              </button>
+              <input value={link} placeholder={t("coverLinkPlaceholder")} aria-label={t("coverLinkPlaceholder")}
+                onChange={(e) => setLink(e.target.value)} />
+              <button type="submit" className="secondary" disabled={applying !== null || !link.trim()}>
+                {t("coverUseLink")}
+              </button>
+            </form>
+            <p className="field-hint">{t("coverGoogleHint")}</p>
+          </>
+        )}
         <div className="cover-foot">
           <span role="status" className={error ? "cover-error" : "cover-ok"}>
-            {error ?? (applying ? t("coverApplying") : applied ? t("coverSaved") : "")}
+            {error ?? (applying ? t("coverApplying") : applied ? t(applied === "frame" ? "frameSaved" : "coverSaved") : "")}
           </span>
+          {video && (
+            <button className="secondary" onClick={() => setPickingFrame((v) => !v)} disabled={applying !== null}>
+              {t(pickingFrame ? "frameBack" : "frameButton")}
+            </button>
+          )}
           <button className="secondary" onClick={() => void pickFile()} disabled={applying !== null}>
             {t("coverFromFile")}
           </button>

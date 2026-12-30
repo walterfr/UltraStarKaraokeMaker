@@ -369,6 +369,24 @@ pub async fn apply_cover(app: tauri::AppHandle, dir: String, image: String, lang
     run_pick_cover(&app, &["apply", "--out-dir", &dir, &image], &lang, None).await
 }
 
+/// Makes a still of the package's video its cover (cut to a square: x, y, size)
+/// or its background (`kind`).
+#[tauri::command]
+pub async fn cover_from_video(
+    app: tauri::AppHandle,
+    dir: String,
+    kind: String,
+    time: f64,
+    crop: Option<[u32; 3]>,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    let time = format!("--time={time}");
+    let crop = crop.map(|[x, y, size]| format!("--crop={x},{y},{size}"));
+    let mut args = vec!["frame", "--out-dir", &dir, "--kind", &kind, &time];
+    args.extend(crop.as_deref());
+    run_pick_cover(&app, &args, &lang, None).await
+}
+
 /// Opens Google Images in the browser. The address is built here, so the
 /// window can only open this search and nothing else.
 #[tauri::command]
