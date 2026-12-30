@@ -4,6 +4,12 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Unreleased]
+
+### Added
+
+- **Test in UltraStar**, in the queue and in Review: opens the installed UltraStar Deluxe straight in the song and closes it at the end, using the game's own `-song` option (version 2026.12.1 or later). The game is looked for in the usual folders; another one can be chosen in **Options > Advanced**. In Review, pending changes are saved first, after a confirmation.
+
 ## [2.18.1] - 2026-12-30
 
 Windows fix: an AI environment created before v2.15.2 is now detected and repaired by the setup.

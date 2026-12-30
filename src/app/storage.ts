@@ -31,6 +31,25 @@ export interface PersistedSettings {
   maxVideoResolution: number;
 }
 
+// UltraStar Deluxe program used by "Test in UltraStar" ("" = not known yet).
+const GAME_KEY = "uskmaker-ultrastar";
+
+export function loadGame(): string {
+  try {
+    return localStorage.getItem(GAME_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function saveGame(exe: string) {
+  try {
+    localStorage.setItem(GAME_KEY, exe);
+  } catch {
+    // not remembered: it is looked for again next time
+  }
+}
+
 export const QUEUE_KEY = "uskmaker-queue";
 
 export function loadSettings(): Partial<PersistedSettings> {

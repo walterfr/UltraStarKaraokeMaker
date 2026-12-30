@@ -41,6 +41,8 @@ import {
   type PersistedSettings,
   QUEUE_KEY,
   loadSettings,
+  loadGame,
+  saveGame,
   parseQueueItems,
   loadSavedQueue,
 } from "./app/storage";
@@ -50,6 +52,7 @@ import AboutDialog from "./app/AboutDialog";
 import LibraryDialog from "./app/LibraryDialog";
 import AssetPanel from "./app/AssetPanel";
 import QueuePanel from "./app/QueuePanel";
+import { pickGame } from "./app/UltraStarButton";
 import { isYoutubeListPage } from "./app/youtubeLink";
 import StepsCard, { STEP_KEYS } from "./app/StepsCard";
 import ResultSummary from "./app/ResultSummary";
@@ -143,6 +146,7 @@ function App() {
   const [mp4Export, setMp4Export] = useState(saved.mp4Export ?? false);
   const [midiExport, setMidiExport] = useState(saved.midiExport ?? false);
   const [whisperModel, setWhisperModel] = useState<string>(saved.whisperModel ?? "auto");
+  const [game, setGame] = useState(loadGame);
   const [ytCookiesBrowser, setYtCookiesBrowser] = useState<string>(saved.ytCookiesBrowser ?? "");
   // Duração da faixa em segundos, quando conhecida (Buscar dados do vídeo, ou
   // as tags de um arquivo local). É o que desempata a escolha de letra no
@@ -559,6 +563,13 @@ function App() {
     if (typeof selected === "string") {
       setOutDir(selected);
     }
+  }
+
+  async function chooseGame() {
+    const exe = await pickGame(t);
+    if (!exe) return;
+    saveGame(exe);
+    setGame(exe);
   }
 
   // Lê artista/título/duração do vídeo sem baixar nada. A duração é o ponto:
@@ -1959,6 +1970,16 @@ function App() {
           </select>
         </div>
         </div>
+        <div className="field-group">
+          <label htmlFor="f-ultrastar" title={t("usProgramHint")}>
+            {t("usProgram")}
+            <Tip text={t("usProgramHint")} />
+          </label>
+          <div className="file-picker">
+            <input id="f-ultrastar" type="text" value={game} title={game} readOnly placeholder={t("usProgramAuto")} />
+            <button onClick={chooseGame} disabled={isRunning}>{t("browse")}</button>
+          </div>
+        </div>
         </details>
       </div>
       </>
@@ -1977,6 +1998,7 @@ function App() {
           onRetry={retryQueueItem}
           onEdit={editQueueItem}
           onRemove={removeFromQueue}
+          onError={setError}
         />
       )}
 

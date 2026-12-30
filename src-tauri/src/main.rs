@@ -70,6 +70,7 @@ mod environment;
 mod tools;
 mod approved_lyrics;
 mod package;
+mod ultrastar;
 
 #[cfg(windows)]
 use platform::CREATE_NO_WINDOW;
@@ -131,6 +132,9 @@ fn tr_pl(key: &str) -> Option<&'static str> {
         "fetch_assets" => "Błąd pobierania materiałów: {err}",
         "fetch_assets_failed" => "Nie udało się pobrać materiałów (czy środowisko AI jest zainstalowane?): {err}",
         "deps_missing" => "Środowisko AI jest niekompletne: brakuje bibliotek {mods} (instalacja nie została dokończona). Uruchom ponownie „Zainstaluj środowisko AI”.",
+        "us_not_game" => "Ten program to nie UltraStar Deluxe 2026.12.1 lub nowsze: {path}\nZaktualizuj grę albo wskaż inną w Opcje > Zaawansowane.",
+        "us_no_song" => "W tym folderze nie ma pliku .txt piosenki: {path}",
+        "us_start" => "Błąd uruchamiania UltraStar Deluxe: {err}",
         _ => return None,
     })
 }
@@ -178,6 +182,9 @@ fn tr(lang: &str, key: &str) -> &'static str {
         "fetch_assets" => if en { "Error downloading assets: {err}" } else { "Erro ao baixar os complementos: {err}" },
         "fetch_assets_failed" => if en { "Asset download failed (is the AI environment set up?): {err}" } else { "O download dos complementos falhou (o ambiente de IA foi configurado?): {err}" },
         "deps_missing" => if en { "The AI environment is incomplete: the libraries {mods} are missing (the setup didn't finish). Run 'Set up AI environment' again." } else { "O ambiente de IA está incompleto: faltam as bibliotecas {mods} (o setup não terminou). Rode 'Configurar ambiente de IA' de novo." },
+        "us_not_game" => if en { "This program is not UltraStar Deluxe 2026.12.1 or later: {path}\nUpdate the game or choose another one in Options > Advanced." } else { "Este programa não é o UltraStar Deluxe 2026.12.1 ou mais novo: {path}\nAtualize o jogo ou escolha outro em Opções > Avançado." },
+        "us_no_song" => if en { "No song .txt in this folder: {path}" } else { "Nenhum .txt de música nesta pasta: {path}" },
+        "us_start" => if en { "Error starting UltraStar Deluxe: {err}" } else { "Erro ao abrir o UltraStar Deluxe: {err}" },
         _ => "",
     }
 }
@@ -1331,6 +1338,8 @@ fn main() {
             tools::apply_cover,
             tools::open_image_search,
             tools::open_lyrics_search,
+            ultrastar::find_ultrastar,
+            ultrastar::test_song,
             package::load_song,
             package::save_song,
             package::export_song_midi,
