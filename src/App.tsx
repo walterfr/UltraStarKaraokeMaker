@@ -59,6 +59,7 @@ import ResultSummary from "./app/ResultSummary";
 import { appWindow, useWindowState } from "./app/appWindow";
 import AppHeader from "./app/AppHeader";
 import SetupStatus from "./app/SetupStatus";
+import ToolUpdates, { type ToolChange, type UpdateState } from "./app/ToolUpdates";
 
 // USKMaker - tela principal.
 //
@@ -487,7 +488,39 @@ function App() {
     };
   }, []);
 
-  async function handleSetup(mode: "setup" | "update" = "setup") {
+  // "Update AI tools": look first, install only what the user has seen.
+  const [toolUpdates, setToolUpdates] = useState<UpdateState | null>(null);
+  const planUpdates = () =>
+    invoke<{ changes?: ToolChange[]; unsupported?: boolean }>("check_ai_updates", { lang }).catch(() => null);
+
+  async function checkTools() {
+    setSetupDone(false);
+    setSetupError(null);
+    setToolUpdates({ step: "checking" });
+    const plan = await planUpdates();
+    if (plan?.unsupported) setToolUpdates({ step: "unsupported" });
+    else if (!plan?.changes) setToolUpdates({ step: "error" });
+    else setToolUpdates(plan.changes.length ? { step: "found", changes: plan.changes } : { step: "current" });
+  }
+
+  async function installTools() {
+    const planned = toolUpdates?.step === "found" ? toolUpdates.changes : null;
+    setToolUpdates(null);
+    if (!(await handleSetup("update"))) return; // the error is on the screen
+    const left = planned && (await planUpdates())?.changes;
+    if (!planned || !left) {
+      setToolUpdates({ step: "done", updated: null, missed: [] });
+      return;
+    }
+    const pending = new Set(left.map((c) => c.name));
+    setToolUpdates({
+      step: "done",
+      updated: planned.filter((c) => !pending.has(c.name)),
+      missed: planned.filter((c) => pending.has(c.name)),
+    });
+  }
+
+  async function handleSetup(mode: "setup" | "update" = "setup"): Promise<boolean> {
     setSetupMode(mode);
     setSettingUp(true);
     setSetupLog([]);
@@ -498,8 +531,10 @@ function App() {
       const e = await invoke<EnvCheck>("check_environment", { lang });
       setEnv(e);
       if (e.sidecarOk) setSetupDone(true);
+      return e.sidecarOk;
     } catch (err) {
       setSetupError(typeof err === "string" ? err : t("unknownError"));
+      return false;
     } finally {
       setSettingUp(false);
     }
@@ -1487,9 +1522,9 @@ function App() {
         otaInstalling={otaInstalling}
         otaProgress={otaProgress}
         isRunning={isRunning}
-        settingUp={settingUp}
+        settingUp={settingUp || toolUpdates?.step === "checking"}
         onInstallOta={installOtaUpdate}
-        onUpdateEnv={() => handleSetup("update")}
+        onUpdateEnv={() => void checkTools()}
         onReviewExisting={pickPackageToReview}
         onAbout={() => setShowAbout(true)}
       />
@@ -1501,8 +1536,9 @@ function App() {
         setupLog={setupLog}
         setupError={setupError}
         setupDone={setupDone}
-        onSetup={() => handleSetup("setup")}
+        onSetup={() => void handleSetup("setup")}
       />
+      {toolUpdates && <ToolUpdates state={toolUpdates} onInstall={() => void installTools()} onClose={() => setToolUpdates(null)} />}
 
       <div className="workspace">
       <section className={`ws-left${isRunning ? " dim" : ""}`}>
