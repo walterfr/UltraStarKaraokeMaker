@@ -8,7 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Test in UltraStar**, in the queue and in Review: opens the installed UltraStar Deluxe straight in the song and closes it at the end, using the game's own `-song` option (version 2026.12.1 or later). The game is looked for in the usual folders; another one can be chosen in **Options > Advanced**. In Review, pending changes are saved first, after a confirmation.
+- **Test in UltraStar**, in the queue and in Review: opens the installed UltraStar Deluxe straight in the song and closes it at the end, using the game's own `-song` option (version 2026.12.1 or later). The game is looked for in the usual folders; another one can be chosen in **Options > Advanced**. In Review, pending changes are saved first, after a confirmation. Contributed by @Gacek56 (#69).
+- **Frame from the video** in the cover window: pick a moment of the package's video for the cover (a movable square) or the background (the whole picture). Contributed by @Gacek56 (#71).
+- **Voice curve** in Review: the measured pitch of the singing is drawn under the notes and shows where a note does not match the voice. Contributed by @Gacek56 (#72).
+- **Polish**: "w" and "z" go on the first note of the next word ("w do-mu"), because they have no vowel and are not a syllable. Contributed by @Gacek56 (#70).
 
 ## [2.18.1] - 2026-12-30
 

@@ -8,7 +8,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Adicionado
 
-- **Testar no UltraStar**, na fila e na Revisão: abre o UltraStar Deluxe instalado direto na música e o fecha no fim, usando a opção `-song` do próprio jogo (versão 2026.12.1 ou mais nova). O jogo é procurado nas pastas comuns; dá para escolher outro em **Opções > Avançado**. Na Revisão, alterações pendentes são salvas antes, com confirmação.
+- **Testar no UltraStar**, na fila e na Revisão: abre o UltraStar Deluxe instalado direto na música e o fecha no fim, usando a opção `-song` do próprio jogo (versão 2026.12.1 ou mais nova). O jogo é procurado nas pastas comuns; dá para escolher outro em **Opções > Avançado**. Na Revisão, alterações pendentes são salvas antes, com confirmação. Contribuição de @Gacek56 (#69).
+- **Quadro do vídeo** na janela de capa: escolha um momento do vídeo do pacote para a capa (quadrado móvel) ou o fundo (quadro inteiro). Contribuição de @Gacek56 (#71).
+- **Curva da voz** na Revisão: a altura medida do canto aparece por baixo das notas e mostra onde uma nota não bate com a voz. Contribuição de @Gacek56 (#72).
+- **Polonês**: "w" e "z" entram na 1ª nota da palavra seguinte ("w do-mu"), porque não têm vogal e não são sílaba. Contribuição de @Gacek56 (#70).
 
 ## [2.18.1] - 2026-12-30
 
