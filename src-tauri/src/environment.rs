@@ -135,11 +135,25 @@ fn amd_name_from_video_controllers(text: &str) -> Option<String> {
 /// Usa `find_spec` (só procura o módulo, NÃO importa) - rápido o bastante para
 /// a checagem de abertura; importar o whisperx carregaria o torch inteiro.
 async fn probe_sidecar_deps(python: &Path) -> Result<(), String> {
-    const PROBE: &str = "import importlib.util as u,sys;\
-mods=['whisperx','demucs','librosa','mutagen','swift_f0','yt_dlp'];\
-missing=[m for m in mods if u.find_spec(m) is None];\
-print(','.join(missing));\
-sys.exit(1 if missing else 0)";
+    // DLLs do Visual C++ (Windows): a Microsoft Store reprovou a v2.15.2 em
+    // 29/12/2026 com o mesmo `libtorchaudio.pyd (or one of its dependencies)`
+    // de 23/12 e o banner "ambiente pronto": um venv criado antes da etapa 6b2
+    // do setup passava no find_spec e só quebrava na geração. Procura onde o
+    // setup as põe (System32, ao lado do python.exe base, ou nas pastas do
+    // torch/torchaudio/onnxruntime) sem importar nada.
+    const PROBE: &str = r#"import importlib.util as u,os,sys
+mods=['whisperx','demucs','librosa','mutagen','swift_f0','yt_dlp']
+missing=[m for m in mods if u.find_spec(m) is None]
+if os.name=='nt':
+    dirs=[os.path.join(os.environ.get('WINDIR',r'C:\Windows'),'System32'),sys.base_prefix]
+    for m,sub in (('torch','lib'),('torchaudio','lib'),('onnxruntime','capi')):
+        s=u.find_spec(m)
+        if s and s.submodule_search_locations:
+            dirs+=[os.path.join(p,sub) for p in s.submodule_search_locations]
+    missing+=[d for d in ('vcomp140.dll','msvcp140.dll','msvcp140_1.dll')
+              if not any(os.path.isfile(os.path.join(x,d)) for x in dirs)]
+print(','.join(missing))
+sys.exit(1 if missing else 0)"#;
 
     let mut cmd = Command::new(python);
     cmd.arg("-c").arg(PROBE);
