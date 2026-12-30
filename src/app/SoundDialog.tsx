@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useI18n } from "../i18n";
 import { SOUND_LABEL, SOUND_MODES, canRebuildFrom, type SongAudioFile, type SoundMode } from "./sound";
@@ -23,6 +23,32 @@ export default function SoundDialog({ dir, onClose }: { dir: string; onClose: ()
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const player = useRef<HTMLAudioElement>(null);
+  const [listening, setListening] = useState<string | null>(null); // path in the player
+  const [playing, setPlaying] = useState(false);
+
+  function listen(path: string) {
+    const a = player.current;
+    if (!a) return;
+    if (listening === path && !a.paused) return a.pause();
+    if (listening !== path) {
+      // a rebuilt file keeps its name: the number makes the window read it again
+      a.src = `${convertFileSrc(path)}?v=${Date.now()}`;
+      setListening(path);
+    }
+    setError(null);
+    a.play().catch((e: unknown) => {
+      if (!(e instanceof DOMException && e.name === "AbortError")) setError(t("soundNoPlay"));
+    });
+  }
+
+  /** Lets go of the file, which is about to be replaced. */
+  function stopListening() {
+    player.current?.pause();
+    player.current?.removeAttribute("src");
+    player.current?.load();
+    setListening(null);
+  }
 
   const load = useCallback(async (first: boolean) => {
     try {
@@ -66,6 +92,7 @@ export default function SoundDialog({ dir, onClose }: { dir: string; onClose: ()
   const ready = from !== "" && (source !== LINK || /^https?:\/\//i.test(from));
 
   async function rebuild() {
+    stopListening();
     setMessage(null);
     setError(null);
     setWorking(true);
@@ -115,8 +142,15 @@ export default function SoundDialog({ dir, onClose }: { dir: string; onClose: ()
               <input type="radio" name="sound-source" checked={source === f.path} disabled={!canRebuildFrom(f)}
                 onChange={() => setSource(f.path)} />
               <span>{f.file} <small>{describe(f)}</small></span>
+              <button type="button" className="mini-button sound-play" onClick={() => listen(f.path)}
+                aria-label={t(playing && listening === f.path ? "soundPause" : "soundPlay", { file: f.file })}
+                title={t(playing && listening === f.path ? "soundPause" : "soundPlay", { file: f.file })}>
+                {playing && listening === f.path ? "⏸" : "▶"}
+              </button>
             </label>
           ))}
+          <audio ref={player} controls hidden={!listening} controlsList="nodownload noplaybackrate"
+            onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
           <label>
             <input type="radio" name="sound-source" checked={source === OTHER}
               onChange={() => (otherPath ? setSource(OTHER) : void pickOther())} />
