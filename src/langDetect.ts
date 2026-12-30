@@ -1,3 +1,5 @@
+import { textByLanguage } from "./lyricTags.ts";
+
 // Detecção do idioma da LETRA, para avisar quando o idioma escolhido não bate.
 //
 // Por que existe: o idioma é uma preferência salva (padrão: português), então
@@ -225,6 +227,19 @@ export function suggestLanguage(selected: string, lyrics: string): string | null
   if (d.script === "latin" && selectedScript !== "latin") return null;
   if (d.script !== "latin" && d.script === selectedScript && !SEPARABLE_SCRIPTS.has(d.script)) return null;
   return d.code;
+}
+
+/**
+ * Tagged parts ("[EN]") that look like another language. Each part is
+ * judged on its own; the untagged text is left to suggestLanguage.
+ */
+export function suspiciousTags(lyrics: string): { tag: string; looksLike: string }[] {
+  const out: { tag: string; looksLike: string }[] = [];
+  for (const [tag, text] of textByLanguage(lyrics)) {
+    const looksLike = tag ? suggestLanguage(tag, text) : null;
+    if (looksLike) out.push({ tag, looksLike });
+  }
+  return out;
 }
 
 // A title is too short for the word count above, so only signs that settle it

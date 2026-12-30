@@ -31,6 +31,7 @@ from pathlib import Path
 import numpy as np
 
 from .align import SOURCE_CTC, SOURCE_CTC_LOW
+from .lyric_tags import word_language
 from .numerals import expand_numeral
 
 # Linha cuja média de score CTC das palavras fica abaixo disto é marcada
@@ -81,6 +82,7 @@ def _word_chars(word: str, language: str, keep: frozenset[str] | set[str] = froz
     números por extenso). Pode devolver "" (palavra só de pontuação).
     Letras em `keep` (o vocabulário do modelo) não perdem o acento: o modelo
     sueco conhece å/ä/ö, o MMS_FA não."""
+    language = word_language(word, language)
     w = word.lower().replace("’", "'").replace("`", "'")
     digits = re.sub(r"[^\w']", "", w)
     if any(c.isdigit() for c in digits):
@@ -1213,8 +1215,9 @@ def attach_syllable_starts(timings: list, token_times: list, dictionary: dict[st
 
     n = 0
     for wt, tt in zip(timings, token_times):
-        syls = [x for x in split_word_syllables(wt.word, language) if any(c.isalnum() for c in x)]
-        wt.syllable_starts = syllable_starts(syls, tt, dictionary, language) if tt else None
+        lang = word_language(wt.word, language)
+        syls = [x for x in split_word_syllables(wt.word, lang) if any(c.isalnum() for c in x)]
+        wt.syllable_starts = syllable_starts(syls, tt, dictionary, lang) if tt else None
         n += wt.syllable_starts is not None
     return n
 

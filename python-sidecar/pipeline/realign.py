@@ -39,6 +39,7 @@ from pathlib import Path
 from .align import SOURCE_CONFIRMED
 from .beatgrid import BeatGrid
 from .i18n import set_ui_lang, t
+from .lyric_tags import TaggedWord
 
 MIN_LAST_BLOCK_S = 0.3  # espaço mínimo para a linha da última âncora
 
@@ -60,21 +61,27 @@ def line_ranges(n_notes: int, breaks: list[int]) -> list[tuple[int, int]]:
 def line_words(notes: list[dict], rng: tuple[int, int]) -> list[tuple[str, int]]:
     """(palavra, cantor) da linha a partir do texto das notas. Sílabas de uma
     palavra vêm concatenadas e o espaço marca a fronteira (convenção do
-    build_notes); "~" é continuação de melisma e não é letra."""
+    build_notes); "~" é continuação de melisma e não é letra. O idioma da nota
+    (letra com "[EN]") segue com a palavra."""
     words: list[tuple[str, int]] = []
-    cur, singer = "", 0
+    cur, singer, lang = "", 0, None
+
+    def add() -> None:
+        words.append((TaggedWord(cur, lang) if lang else cur, singer))
+
     for n in notes[rng[0]:rng[1] + 1]:
         for ch in str(n.get("text", "")).replace("~", ""):
             if ch.isspace():
                 if cur:
-                    words.append((cur, singer))
+                    add()
                 cur = ""
             else:
                 if not cur:
                     singer = int(n.get("singer", 0) or 0)
+                    lang = n.get("lang")
                 cur += ch
     if cur:
-        words.append((cur, singer))
+        add()
     return words
 
 

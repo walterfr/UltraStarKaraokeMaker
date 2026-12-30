@@ -1,3 +1,4 @@
+import { dropBrackets } from "../lyricTags";
 import { invoke } from "@tauri-apps/api/core";
 import { fetch as httpFetch } from "@tauri-apps/plugin-http";
 import { version } from "../../package.json";
@@ -127,7 +128,7 @@ export function fmtMMSS(seconds: number): string {
 export function lrcToPlain(lrc: string): string {
   return lrc
     .split("\n")
-    .map((l) => l.replace(/\[[^\]]*\]/g, "").replace(/<[^>]*>/g, "").trim())
+    .map((l) => dropBrackets(l).replace(/<[^>]*>/g, "").trim())
     .filter(Boolean)
     .join("\n");
 }

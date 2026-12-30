@@ -1243,6 +1243,7 @@ mod tests {
                 score,
                 singer: 0,
                 break_beat: None,
+                lang: None,
             }
         };
         let mut song: super::Song = serde_json::from_str(

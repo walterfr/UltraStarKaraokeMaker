@@ -1,0 +1,13 @@
+{
+  "headers": ["[Refren]", "[Zwrotka 2]", "[Chorus: Anna]", " [REFRÃO x2] ", "[Pre-Chorus]", "[Verse II - Ana]", "[Guitar Solo]", "[Wstęp]", "[Bridge (x2)]"],
+  "sung": ["[Refrain from it]", "[Final countdown]", "[la la la]", "Refren", "[Chorus] and me", "(Refren)", "[no more]"],
+  "lines": [
+    { "line": "Nie odchodź jeszcze, [EN] my love", "from": null, "pieces": [[null, "Nie odchodź jeszcze,"], ["en", "my love"]], "to": "en" },
+    { "line": "[pl]", "from": "en", "pieces": [], "to": "pl" },
+    { "line": "[EN]Stay with me", "from": "pl", "pieces": [["en", "Stay with me"]], "to": "en" },
+    { "line": "Stay [EN] here", "from": "en", "pieces": [["en", "Stay here"]], "to": "en" },
+    { "line": "Hej [XX] ty [ok] tu", "from": null, "pieces": [[null, "Hej ty [ok] tu"]], "to": null },
+    { "line": "P2: [EN] Stay", "from": "pl", "pieces": [["pl", "P2:"], ["en", "Stay"]], "to": "en" },
+    { "line": "[EN]a[PL]b", "from": null, "pieces": [["en", "a"], ["pl", "b"]], "to": "pl" }
+  ]
+}
