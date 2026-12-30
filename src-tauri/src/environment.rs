@@ -287,9 +287,39 @@ pub async fn setup_environment(app: tauri::AppHandle, window: Window, lang: Stri
     Ok(())
 }
 
+/// Language picked in the first window of the Windows installer, which leaves
+/// it next to the program (see nsis-hooks.nsh). The interface uses it at the
+/// first start only; without the file it follows the system language.
+#[tauri::command]
+pub fn installer_language() -> Option<&'static str> {
+    let file = std::env::current_exe().ok()?.with_file_name("installer-language.txt");
+    language_from_id(&std::fs::read_to_string(file).ok()?)
+}
+
+/// Windows language id, as NSIS writes it. The low 10 bits are the language
+/// without the country (1046 = Portuguese, Brazil; 2070 = Portugal).
+fn language_from_id(id: &str) -> Option<&'static str> {
+    match id.trim().parse::<u32>().ok()? & 0x3ff {
+        0x09 => Some("en"),
+        0x15 => Some("pl"),
+        0x16 => Some("pt"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{amd_name_from_lspci, amd_name_from_video_controllers};
+    use super::{amd_name_from_lspci, amd_name_from_video_controllers, language_from_id};
+
+    #[test]
+    fn installer_language_ids() {
+        assert_eq!(language_from_id("1033"), Some("en"));
+        assert_eq!(language_from_id("1045\r\n"), Some("pl"));
+        assert_eq!(language_from_id("1046"), Some("pt"));
+        assert_eq!(language_from_id("2070"), Some("pt"));
+        assert_eq!(language_from_id("1031"), None);
+        assert_eq!(language_from_id(""), None);
+    }
 
     #[test]
     fn nome_amd_vem_dos_colchetes_do_lspci() {

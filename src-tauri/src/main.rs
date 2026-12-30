@@ -1334,6 +1334,7 @@ fn main() {
             cancel_pipeline,
             environment::check_environment,
             environment::torch_cuda_available,
+            environment::installer_language,
             tools::regenerate_video,
             tools::repitch_song,
             tools::voice_curve,
