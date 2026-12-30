@@ -40,3 +40,11 @@ export function storeVolume(key: string, v: number): void {
     /* sem armazenamento: só não lembra */
   }
 }
+// Cópia antes de salvar: ligada até o usuário desligar na janela das cópias.
+const BACKUP_KEY = "uskmaker-review-backup";
+export function readBackupOn(): boolean {
+  return readStoredNumber(BACKUP_KEY, 1, 0, 1) === 1;
+}
+export function storeBackupOn(on: boolean): void {
+  storeVolume(BACKUP_KEY, on ? 1 : 0);
+}

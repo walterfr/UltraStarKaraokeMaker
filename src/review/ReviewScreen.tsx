@@ -109,6 +109,8 @@ import {
   MIC_DIFFICULTY_KEY,
   MIC_LATENCY_KEY,
   readStoredNumber,
+  readBackupOn,
+  storeBackupOn,
 } from "./reviewPrefs";
 import VolumeControl from "./VolumeControl";
 import VerseList from "./VerseList";
@@ -187,6 +189,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
   // The first save after opening keeps a copy of what was on disk; the next
   // ones do not, so that a long correction does not fill the folder.
   const backedUpRef = useRef(false);
+  const [backupOn, setBackupOn] = useState(readBackupOn);
   const [loadCount, setLoadCount] = useState(0); // read from disk again after a restore
   const [error, setError] = useState<string | null>(null);
   const hasCanvas = song !== null && !error;
@@ -2762,8 +2765,9 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
         setSong(toSave);
         songRef.current = toSave;
       }
-      const result = await invoke<SaveResult>("save_song", { outDir, song: toSave, lang, backup: !backedUpRef.current });
-      backedUpRef.current = true;
+      const backup = backupOn && !backedUpRef.current;
+      const result = await invoke<SaveResult>("save_song", { outDir, song: toSave, lang, backup });
+      backedUpRef.current ||= backup;
       setWarnings(result.warnings);
       setDirty(false);
       setStatusMsg(
@@ -3099,7 +3103,14 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
   return (
     <div className="review-screen">
       {backups && (
-        <BackupDialog backups={backups} busy={restoring} onRestore={(b) => void handleRestore(b)} onClose={() => setBackups(null)} />
+        <BackupDialog
+          backups={backups}
+          busy={restoring}
+          backupOn={backupOn}
+          onBackupOn={(on) => { setBackupOn(on); storeBackupOn(on); }}
+          onRestore={(b) => void handleRestore(b)}
+          onClose={() => setBackups(null)}
+        />
       )}
       <div className="review-header">
         <h2>

@@ -10,11 +10,15 @@ export interface BackupInfo {
 export default function BackupDialog({
   backups,
   busy,
+  backupOn,
+  onBackupOn,
   onRestore,
   onClose,
 }: {
   backups: BackupInfo[];
   busy: boolean;
+  backupOn: boolean;
+  onBackupOn: (on: boolean) => void;
   onRestore: (b: BackupInfo) => void;
   onClose: () => void;
 }) {
@@ -34,6 +38,10 @@ export default function BackupDialog({
             </li>
           ))}
         </ul>
+        <label className="checkbox-line" title={t("bakCheckboxHint")}>
+          <input type="checkbox" checked={backupOn} onChange={(e) => onBackupOn(e.target.checked)} />
+          {t("bakCheckbox")}
+        </label>
         <button className="secondary" onClick={onClose}>
           {t("revClose")}
         </button>
