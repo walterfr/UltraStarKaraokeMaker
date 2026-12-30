@@ -44,6 +44,23 @@ def test_file_becomes_cover_and_background(tmp_path):
     assert data["cover_filename"] == "y - x [CO].jpg" and data["notes"] == [1]
 
 
+def test_previous_pictures_are_kept(tmp_path):
+    d = _package(tmp_path)
+    (d / "y - x [CO].jpg").write_bytes(b"my cover")
+    src = tmp_path / "a.png"
+    src.write_bytes(_png())
+    r = pick_cover.apply(d, str(src))
+    [kept] = r["kept"]  # there was no background
+    assert kept.startswith("y - x [CO] 2") and (d / kept).read_bytes() == b"my cover"
+    assert pick_cover.apply(d, str(src))["kept"] == []  # the same picture
+
+    Image.new("RGB", (50, 50), "blue").save(tmp_path / "b.png")
+    assert pick_cover.apply(d, str(tmp_path / "b.png"), ("cover", "background"))["kept"] == []
+    assert len(pick_cover.apply(d, str(src))["kept"]) == 2
+    assert pick_cover.apply(d, str(tmp_path / "missing.png"))["error"] == "download"
+    assert not list(d.glob("_new*")) and len(list(d.glob("*.jpg"))) == 5
+
+
 def test_bad_image_changes_nothing(tmp_path):
     d = _package(tmp_path)
     bad = tmp_path / "strona.html"

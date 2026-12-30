@@ -39,6 +39,8 @@ export default function CoverDialog({
   const [searching, setSearching] = useState(false);
   const [applying, setApplying] = useState<string | null>(null);
   const [applied, setApplied] = useState<string | null>(null);
+  const [kept, setKept] = useState<string[]>([]); // the pictures from before, renamed
+  const savedHere = useRef(new Set<FrameKind>()); // trying one after another leaves no copies
   const [link, setLink] = useState("");
   const [video, setVideo] = useState<string | null>(null);
   const [pickingFrame, setPickingFrame] = useState(false);
@@ -79,22 +81,26 @@ export default function CoverDialog({
     void search();
   }, []);
 
-  const apply = (image: string) => save(image, "apply_cover", { image });
+  const apply = (image: string) => save(image, "apply_cover", { image }, ["cover", "background"]);
 
   const applyFrame = (kind: FrameKind, time: number, crop: [number, number, number] | null) =>
-    save("frame", "cover_from_video", { kind, time, crop });
+    save("frame", "cover_from_video", { kind, time, crop }, [kind]);
 
-  async function save(image: string, command: string, args: Record<string, unknown>) {
+  async function save(image: string, command: string, args: Record<string, unknown>, kinds: FrameKind[]) {
     if (applying || !image.trim()) return;
     setApplying(image);
     setApplied(null);
     setError(null);
     try {
-      const r = await invoke<AppliedCover & { error?: string }>(command, { dir, lang, ...args });
+      const r = await invoke<AppliedCover & { kept: string[]; error?: string }>(command, {
+        dir, lang, again: [...savedHere.current], ...args,
+      });
       if (r.error) {
         setError(t(r.error === "image" ? "coverBadImage" : "coverDownloadFailed"));
         return;
       }
+      kinds.forEach((k) => savedHere.current.add(k));
+      setKept((old) => [...old, ...r.kept]);
       setApplied(image);
       onApplied?.(r);
     } catch (e) {
@@ -172,7 +178,7 @@ export default function CoverDialog({
         )}
         <div className="cover-foot">
           <span role="status" className={error ? "cover-error" : "cover-ok"}>
-            {error ?? (applying ? t("coverApplying") : applied ? t(applied === "frame" ? "frameSaved" : "coverSaved") : "")}
+            {error ?? (applying ? t("coverApplying") : applied ? [t(applied === "frame" ? "frameSaved" : "coverSaved"), kept.length > 0 && t("coverKept", { files: kept.join(", ") })].filter(Boolean).join(" ") : "")}
           </span>
           {video && (
             <button className="secondary" onClick={() => setPickingFrame((v) => !v)} disabled={applying !== null}>

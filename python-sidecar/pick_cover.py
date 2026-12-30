@@ -5,10 +5,13 @@ pick_cover.py - cover candidates to choose from, and applying the chosen one.
 USAGE (one JSON on stdout, diagnostics on stderr, network only):
     python pick_cover.py search --out-dir DIR --query "artist title"
         {"items": [{"source", "label", "url", "thumb"}], "video"}   thumb = local file
-    python pick_cover.py apply --out-dir DIR --image URL|FILE
-        {"cover", "bg", "cover_url"} or {"error": "download"|"image"}
+    python pick_cover.py apply --out-dir DIR --image URL|FILE [--again KINDS]
+        {"cover", "bg", "cover_url", "kept"} or {"error": "download"|"image"}
     python pick_cover.py frame --out-dir DIR --kind cover|background --time S [--crop X,Y,SIZE]
         the same answer; a still of the video of the package, cut to a square
+
+The files that were there stay in the folder under a dated name ("kept"), except
+the kinds of --again ("cover,background"): those came from the same window.
 
 --image takes a direct image link, a YouTube link (its thumbnail), a Google
 Images result link, a "data:image/..." link or a file on disk.
@@ -26,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qs, unquote_to_bytes, urlparse
 
@@ -159,7 +163,27 @@ def load_image(image: str) -> tuple[bytes, str | None]:
     return _get(image), image
 
 
-def apply(d: Path, image: str) -> dict:
+def _put(new: Path, dest: Path, keep: bool) -> list[str]:
+    """Moves a ready picture into place; the one it replaces gets a dated name."""
+    kept = []
+    if keep and dest.is_file() and dest.read_bytes() != new.read_bytes():
+        stamp, n = datetime.now().strftime("%Y-%m-%d_%H-%M"), 2
+        old = dest.with_name(f"{dest.stem} {stamp}{dest.suffix}")
+        while old.exists():
+            old = dest.with_name(f"{dest.stem} {stamp}_{n}{dest.suffix}")
+            n += 1
+        dest.replace(old)
+        kept.append(old.name)
+    new.replace(dest)
+    return kept
+
+
+def _new(dest: Path) -> Path:
+    """Where a picture is prepared: the one in use is touched only when it is ready."""
+    return dest.with_name(f"_new {dest.name}")
+
+
+def apply(d: Path, image: str, again: tuple[str, ...] = ()) -> dict:
     try:
         data, url = load_image(image)
     except Exception as e:  # noqa: BLE001
@@ -167,8 +191,10 @@ def apply(d: Path, image: str) -> dict:
         return {"error": "download"}
     base = _base_name(d)
     cover, bg = d / f"{base} [CO].jpg", d / f"{base} [BG].jpg"
-    if not _save_cover_image(data, cover) or not _save_cover_image(data, bg, max_side=1280):
+    if not _save_cover_image(data, _new(cover)) or not _save_cover_image(data, _new(bg), max_side=1280):
+        _new(cover).unlink(missing_ok=True)
         return {"error": "image"}
+    kept = _put(_new(cover), cover, "cover" not in again) + _put(_new(bg), bg, "background" not in again)
     txt = _find_chart_txt(d)
     if txt:
         _upsert_header(txt, "COVER", cover.name)
@@ -176,7 +202,7 @@ def apply(d: Path, image: str) -> dict:
     _update_json(d, "cover_filename", cover.name)
     _update_json(d, "background_filename", bg.name)
     _update_json(d, "cover_url", url)
-    return {"cover": cover.name, "bg": bg.name, "cover_url": url}
+    return {"cover": cover.name, "bg": bg.name, "cover_url": url, "kept": kept}
 
 
 def _video(d: Path, txt: Path | None) -> Path | None:
@@ -194,7 +220,7 @@ def grab(video: Path, time: float, dest: Path) -> None:
         capture_output=True, timeout=120)
 
 
-def frame(d: Path, kind: str, time: float, crop: list[int] | None) -> dict:
+def frame(d: Path, kind: str, time: float, crop: list[int] | None, again: tuple[str, ...] = ()) -> dict:
     from PIL import Image
 
     txt = _find_chart_txt(d)
@@ -217,8 +243,9 @@ def frame(d: Path, kind: str, time: float, crop: list[int] | None) -> dict:
                 x, y, size = crop
                 im = im.crop((x, y, min(im.width, x + size), min(im.height, y + size)))
             im.convert("RGB").save(data, "PNG")
-        if not _save_cover_image(data.getvalue(), dest, max_side=side):
+        if not _save_cover_image(data.getvalue(), _new(dest), max_side=side):
             return {"error": "image"}
+    kept = _put(_new(dest), dest, kind not in again)
     if txt:
         _upsert_header(txt, header, dest.name)
     _update_json(d, field, dest.name)
@@ -228,6 +255,7 @@ def frame(d: Path, kind: str, time: float, crop: list[int] | None) -> dict:
         "cover": _package_value(d, txt, "cover_filename", "COVER"),
         "bg": _package_value(d, txt, "background_filename", "BACKGROUND"),
         "cover_url": _package_value(d, None, "cover_url", ""),
+        "kept": kept,
     }
 
 
@@ -240,16 +268,18 @@ def main() -> int:
     ap.add_argument("--kind", choices=["cover", "background"], default="cover")
     ap.add_argument("--time", type=float, default=0.0)
     ap.add_argument("--crop", help="x,y,size in pixels of the video")
+    ap.add_argument("--again", default="", help="cover,background: chosen in this window before, not worth keeping")
     args = ap.parse_args()
+    again = tuple(args.again.split(","))
     with contextlib.redirect_stdout(sys.stderr):
         d = Path(args.out_dir)
         if args.action == "search":
             result = search(d, args.query)
         elif args.action == "apply":
-            result = apply(d, args.image)
+            result = apply(d, args.image, again)
         else:
             ensure_ffmpeg_on_path()
-            result = frame(d, args.kind, args.time, [int(v) for v in args.crop.split(",")] if args.crop else None)
+            result = frame(d, args.kind, args.time, [int(v) for v in args.crop.split(",")] if args.crop else None, again)
     print(json.dumps(result, ensure_ascii=False))
     return 0
 
