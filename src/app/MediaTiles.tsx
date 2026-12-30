@@ -212,6 +212,9 @@ export default function MediaTiles({
       return (
         <div className="media-note">
           <p>{t("videoNoPreview")}</p>
+          <button className="mini-button" onClick={() => void invoke("open_song_video", { dir, lang }).catch((e) => setNotice({ error: true, text: String(e) }))}>
+            {t("videoOpenExternal")}
+          </button>
           <button className="mini-button" disabled={locked} title={t("videoConvertHint")} onClick={() => void convert()}>
             {t("videoConvert")}
           </button>

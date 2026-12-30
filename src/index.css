@@ -1588,6 +1588,7 @@ body { overflow: hidden; }
 .media-box video, .media-zoom img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .media-zoom { width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .media-note { max-height: 100%; box-sizing: border-box; overflow-y: auto; margin: 0; padding: 0.6rem 0.9rem; text-align: center; font-size: 0.82rem; color: #b8b8c4; }
+.media-note .mini-button { margin: 0.15rem; }
 .media-note p { margin: 0 0 0.5rem; }
 .media-note progress { width: min(260px, 100%); display: block; margin: 0 auto 0.5rem; accent-color: #4f8ef7; }
 .media-lightbox {

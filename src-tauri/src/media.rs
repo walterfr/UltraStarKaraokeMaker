@@ -145,3 +145,18 @@ pub async fn cancel_video_conversion(state: tauri::State<'_, ConversionState>, l
         .map_err(|e| tr_err(&lang, "cancel_fail", &e))?;
     Ok(())
 }
+
+/// Opens the video of the song in the player the system uses for it.
+#[tauri::command]
+pub fn open_song_video(dir: String, lang: String) -> Result<(), String> {
+    const EXTS: &[&str] = &["mp4", "m4v", "mkv", "webm", "avi", "mov", "mpg", "mpeg", "wmv", "flv", "divx"];
+    let path = package::media_path(&dir, "video").filter(|p| {
+        // the name comes from the .txt: only a video may be opened, never a program
+        p.extension().and_then(|e| e.to_str()).is_some_and(|e| EXTS.contains(&e.to_ascii_lowercase().as_str()))
+    });
+    let Some(path) = path else { return Err(tr(&lang, "song_media").replace("{err}", "")) };
+    platform::open_folder_command(&path.to_string_lossy())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| tr_err(&lang, "song_media", &e))
+}

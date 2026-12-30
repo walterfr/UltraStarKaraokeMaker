@@ -1343,6 +1343,7 @@ fn main() {
             tools::cover_from_video,
             media::set_song_media,
             media::delete_song_media,
+            media::open_song_video,
             media::convert_song_video,
             media::cancel_video_conversion,
             tools::open_image_search,
