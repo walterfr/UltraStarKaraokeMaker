@@ -22,6 +22,7 @@ Fluxo:
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -903,6 +904,46 @@ def merge_short_connected_lines(
     return out
 
 
+# Longest gap a Polish "w"/"z" may bridge: further away, only its text joins the
+# next word and the note keeps the start of that word.
+PREPOSITION_MAX_GAP_S = 0.35
+
+
+def join_polish_prepositions(word_timings: list[WordTiming], language: str | None) -> list[WordTiming]:
+    """
+    Polish "w" ("in") and "z" ("with") have no vowel, so they are not a syllable
+    and cannot be sung on a note of their own: they join the next word of the
+    same line, and "w domu" becomes two notes ("w do", "mu") instead of three.
+    Other languages are returned unchanged. The input list is not modified.
+    """
+    if (language or "").lower() != "pl":
+        return word_timings
+
+    out: list[WordTiming] = []
+    pending: list[WordTiming] = []
+    for wt in word_timings:
+        if pending and (wt.singer != pending[-1].singer or not any(c.isalnum() for c in wt.word)):
+            out.extend(pending)
+            pending = []
+        if wt.word.strip().lower() in ("w", "z") and not wt.is_line_end:
+            pending.append(wt)
+            continue
+        if pending:
+            start = wt.start
+            for p in reversed(pending):
+                if start - p.end > PREPOSITION_MAX_GAP_S or p.start > start:
+                    break
+                start = p.start
+            wt = replace(
+                wt, word=" ".join([*(p.word.strip() for p in pending), wt.word]), start=start,
+                # a line start anchored by hand stays confirmed (realign.py)
+                source=SOURCE_CONFIRMED if pending[0].source == SOURCE_CONFIRMED else wt.source,
+            )
+            pending = []
+        out.append(wt)
+    return out + pending
+
+
 def build_notes(
     word_timings: list[WordTiming],
     vocals_wav_path: Path,
@@ -923,6 +964,7 @@ def build_notes(
     usamos wt.is_line_end (propagado desde align.py) pra marcar o fim de
     cada nota que corresponde ao fim de uma linha da letra original.
     """
+    word_timings = join_polish_prepositions(word_timings, language)
     notes: list[Note] = []
     phrase_breaks: list[int] = []
 
