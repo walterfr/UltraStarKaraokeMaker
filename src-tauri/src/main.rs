@@ -1350,6 +1350,7 @@ fn main() {
             environment::torch_cuda_available,
             tools::regenerate_video,
             tools::repitch_song,
+            tools::voice_curve,
             tools::realign_song,
             tools::fetch_video_info,
             tools::update_ytdlp,
