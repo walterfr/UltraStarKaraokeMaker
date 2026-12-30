@@ -94,6 +94,13 @@ def split_word_syllables(word: str, language: str | None = None) -> list[str]:
     if not word:
         return []
 
+    if (language or "").lower() == "pl" and " " in word.strip():
+        # "w domu", joined by join_polish_prepositions: the preposition shares
+        # the first syllable of the word ("w do", "mu").
+        head, _, tail = word.strip().rpartition(" ")
+        syllables = split_word_syllables(tail, language)
+        return [f"{head} {syllables[0]}", *syllables[1:]] if syllables else [head]
+
     # separa pontuação de borda (vírgula, ponto, reticências etc.) para não
     # atrapalhar a hifenização, e devolve depois
     core = word.strip()
