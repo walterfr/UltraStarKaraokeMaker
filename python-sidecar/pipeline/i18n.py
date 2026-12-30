@@ -660,6 +660,26 @@ MESSAGES: dict[str, dict[str, str]] = {
         "pt": "[AVISO] Download do videoclipe de fundo falhou (seguindo sem vídeo): {err}",
         "en": "[WARNING] Background music video download failed (continuing without video): {err}",
     },
+    "assets.no_cover": {
+        "pt": "Capa não encontrada. O programa a procura pelo artista e pelo título.",
+        "en": "No cover found. The program looks for it by artist and title.",
+    },
+    "assets.no_bg": {
+        "pt": "Fundo não encontrado (requer FANARTTV_API_KEY).",
+        "en": "No background found (needs a FANARTTV_API_KEY).",
+    },
+    "assets.no_video": {
+        "pt": "Nenhum clipe encontrado.",
+        "en": "No music video found.",
+    },
+    "assets.failed_images": {
+        "pt": "Não consegui baixar a capa ou o fundo: {err}",
+        "en": "Could not download the cover or the background: {err}",
+    },
+    "assets.failed_video": {
+        "pt": "Não consegui baixar o clipe: {err}",
+        "en": "Could not download the music video: {err}",
+    },
     "download.bgvideo_none": {
         "pt": "[AVISO] yt-dlp rodou mas nenhum vídeo de fundo foi encontrado (seguindo sem vídeo).",
         "en": "[WARNING] yt-dlp ran but no background video was found (continuing without video).",

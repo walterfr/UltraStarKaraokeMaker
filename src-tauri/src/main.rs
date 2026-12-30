@@ -1339,6 +1339,7 @@ fn main() {
             tools::voice_curve,
             tools::realign_song,
             tools::fetch_video_info,
+            tools::open_youtube_video,
             tools::update_ytdlp,
             tools::check_ai_updates,
             tools::fetch_netease_lyrics,

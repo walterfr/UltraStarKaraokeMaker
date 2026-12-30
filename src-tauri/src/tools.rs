@@ -328,7 +328,9 @@ pub async fn read_audio_tags(
 /// Baixa os assets faltantes (capa/fundo/vídeo) de um pacote já existente.
 /// Roda o script leve `fetch_assets.py` (só rede, sem GPU/sidecar). `want` é
 /// "cover,bg,video" (subconjunto). Devolve o JSON do script
-/// ({cover,bg,video,errors}); a UI mostra o que veio e o que falhou.
+/// ({cover,bg,video,errors}); a UI mostra o que veio e o que falhou. O vídeo vem
+/// do link da gravação ou de `video_url`; sem link, vem a lista `videos` para o
+/// usuário escolher.
 /// `async` + tokio: um comando Tauri sem `async` roda na THREAD PRINCIPAL, a
 /// mesma que desenha a janela - esperar o Python aqui congelava a interface
 /// enquanto o YouTube respondia (segundos; um download de vídeo, bem mais).
@@ -339,6 +341,7 @@ pub async fn fetch_package_assets(
     title: String,
     artist: String,
     want: String,
+    video_url: Option<String>,
     lang: String,
     yt_cookies_browser: Option<String>,
 ) -> Result<serde_json::Value, String> {
@@ -351,6 +354,10 @@ pub async fn fetch_package_assets(
         .arg("--title").arg(&title)
         .arg("--artist").arg(&artist)
         .arg("--want").arg(&want);
+    if let Some(url) = &video_url {
+        cmd.arg(format!("--video-url={url}"));
+    }
+    cmd.env("USKMAKER_LANG", &lang);
     if let Some(b) = yt_cookies_browser.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
         cmd.env(YT_COOKIES_ENV, b);
     }
@@ -450,6 +457,18 @@ pub fn open_image_search(query: String, lang: String) -> Result<(), String> {
 #[tauri::command]
 pub fn open_lyrics_search(query: String, site: String, lang: String) -> Result<(), String> {
     open_google(&format!("site:{site} {query}"), "", &lang)
+}
+
+/// Opens one YouTube video in the browser.
+#[tauri::command]
+pub fn open_youtube_video(id: String, lang: String) -> Result<(), String> {
+    if id.len() != 11 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return Err(tr(&lang, "open_folder").replace("{err}", &id));
+    }
+    crate::platform::open_url_command(&format!("https://www.youtube.com/watch?v={id}"))
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| tr_err(&lang, "open_folder", &e))
 }
 
 fn open_google(query: &str, extra: &str, lang: &str) -> Result<(), String> {
