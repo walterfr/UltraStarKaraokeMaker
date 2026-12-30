@@ -4,7 +4,9 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
-## [Unreleased]
+## [2.20.0] - 2026-12-30
+
+Seven contributions by @Gacek56: backups in Review, previous cover kept, song back in the form, a preview of the AI tools update, marks in the lyrics, the video from the song's link and a Polish installer.
 
 ### Added
 
