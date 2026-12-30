@@ -13,6 +13,7 @@ export interface PersistedSettings {
   cleanWork: boolean;
   cleanExtras: boolean;
   withStems: boolean;
+  keepOriginal: boolean;
   duet: boolean;
   backtrack: boolean;
   keepHarmonies: boolean;

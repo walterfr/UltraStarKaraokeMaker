@@ -52,6 +52,9 @@ from pipeline.align import (
     count_singer_tagged_lines,
     unmeasured_count,
 )
+from pipeline.audio_files import (
+    HARMONIES, INSTRUMENTAL, ORG, ORIGINAL, VOCALS, is_same_recording, new_org_path, org_files, tag_args,
+)
 from pipeline.beatgrid import detect_bpm, detect_musical_key
 from pipeline.build_song import build_song
 from pipeline.download import download_background_video, get_source_audio
@@ -459,7 +462,8 @@ _MP3_QUALITY_FALLBACK = 2  # V2, se algum dia surgir um 3º nível não mapeado
 
 
 def convert_audio(source_wav: Path, dest: Path, audio_format: str = "ogg",
-                   quality: int = 6, pitch_semitones: int = 0) -> None:
+                   quality: int = 6, pitch_semitones: int = 0,
+                  kind: str | None = None, total_shift: int | None = None) -> None:
     """
     Converte um .wav para .ogg (Vorbis) ou .mp3 (LAME) via ffmpeg, conforme
     audio_format. quality é a escala do VORBIS (0-10, maior=melhor); quando
@@ -469,6 +473,10 @@ def convert_audio(source_wav: Path, dest: Path, audio_format: str = "ogg",
     pitch_semitones != 0 transpõe o áudio N semitons PRESERVANDO o tempo, via
     filtro rubberband (phase-vocoder de boa qualidade). Usado no "tom fixo":
     o pacote sai num tom diferente do original. Shift grande (>±4) degrada.
+
+    `kind` grava em tag o que o arquivo é (pipeline/audio_files.py);
+    `total_shift` é a transposição em relação à gravação original, quando não
+    é a aplicada aqui.
     """
     cmd = [ffmpeg_exe(), "-y", "-i", str(source_wav)]
     if pitch_semitones:
@@ -480,6 +488,8 @@ def convert_audio(source_wav: Path, dest: Path, audio_format: str = "ogg",
         cmd += ["-c:a", "libmp3lame", "-q:a", str(mp3_q)]
     else:
         cmd += ["-c:a", "libvorbis", "-q:a", str(quality)]
+    if kind:
+        cmd += tag_args(kind, pitch_semitones if total_shift is None else total_shift)
     cmd += [str(dest)]
     run_subprocess(cmd)
 
@@ -1090,6 +1100,7 @@ def run_pipeline(
     clean_work: bool = False,
     synced_lyrics_path: str | None = None,
     with_stems: bool = False,
+    keep_original: bool = False,
     duet: bool = False,
     backtrack: bool = False,
     transpose: int = 0,
@@ -1424,8 +1435,9 @@ def run_pipeline(
         try:
             vocals_filename = f"{file_base} [VOC].{audio_format}"
             instrumental_filename = f"{file_base} [INSTR].{audio_format}"
-            convert_audio(stems.vocals, out_path / vocals_filename, audio_format=audio_format)
-            convert_audio(stems.instrumental, out_path / instrumental_filename, audio_format=audio_format)
+            convert_audio(stems.vocals, out_path / vocals_filename, audio_format=audio_format, kind=VOCALS)
+            convert_audio(stems.instrumental, out_path / instrumental_filename, audio_format=audio_format,
+                          kind=INSTRUMENTAL)
             console.print(t("main.stems_ok", vocals=vocals_filename,
                             instrumental=instrumental_filename))
         except Exception as e:
@@ -1504,6 +1516,19 @@ def run_pipeline(
     # fonte. Alinhamento/pitch usam o VOCAL e não são afetados. A qualidade é a
     # da separação do Demucs (nunca perfeita - pode sobrar resíduo de voz).
     audio_src = stems.instrumental if backtrack else source.audio_wav
+    sound_kind = INSTRUMENTAL if backtrack else ORIGINAL
+
+    # Cópia do original com voz (opt-in), para refazer o som depois sem baixar
+    # de novo. Só quando o áudio do pacote não é o próprio original.
+    if keep_original and not skip_separation and (backtrack or transpose):
+        try:
+            if not any(is_same_recording(source.audio_wav, p) for p in org_files(out_path)):
+                org_path = new_org_path(out_path, file_base, f".{audio_format}")
+                convert_audio(source.audio_wav, org_path, audio_format=audio_format, kind=ORIGINAL)
+                console.print(t("main.org_ok", path=org_path))
+        except Exception as e:
+            debug_log(f"Falha ao salvar a cópia {ORG} (ignorada): {e}")
+            console.print(t("main.org_fail", err=e))
 
     # Harmonias de volta (opt-in): o Demucs tira TODA voz, inclusive o apoio.
     # Aqui um segundo modelo separa voz principal de apoio DENTRO do stem
@@ -1517,6 +1542,7 @@ def run_pipeline(
             mixed = work_path / "instrumental_com_harmonias.wav"
             mix_backing_into_instrumental(stems.instrumental, backing, mixed)
             audio_src = mixed
+            sound_kind = HARMONIES
             debug_log(f"HARMONIAS - concluído. fonte do áudio final: {mixed}")
             console.print(t("main.harmonies_ok"))
         except Exception as e:
@@ -1525,7 +1551,8 @@ def run_pipeline(
 
     debug_log(f"Convertendo áudio final para .ogg (backtrack={backtrack}, transpose={transpose}, fonte={audio_src})")
     final_audio_dest = out_path / final_audio_name
-    convert_audio(audio_src, final_audio_dest, audio_format=audio_format, pitch_semitones=transpose)
+    convert_audio(audio_src, final_audio_dest, audio_format=audio_format, pitch_semitones=transpose,
+                  kind=sound_kind)
     console.print(t(
         "main.audio_converted",
         instr=t("main.audio_tag_instrumental") if backtrack else "",
@@ -1655,6 +1682,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--clean-work", action="store_true", help="Remover a pasta _work (intermediários) ao final")
     parser.add_argument("--with-stems", action="store_true", help="Incluir faixas separadas voz/instrumental no pacote (#VOCALS/#INSTRUMENTAL) - quase triplica o tamanho")
+    parser.add_argument("--keep-original", action="store_true", help="Guardar também a gravação original com voz (\"[ORG]\") quando o áudio do pacote é o instrumental ou está transposto")
     parser.add_argument("--duet", action="store_true", help="Modo dueto: lê as tags P1:/P2:/P1&P2: da letra e escreve o formato de dueto (#P1/#P2, blocos P1/P2)")
     parser.add_argument("--backtrack", action="store_true", help="Backtrack: o áudio do pacote é o INSTRUMENTAL (sem voz-guia), karaokê puro")
     parser.add_argument("--transpose", type=int, default=0, help="Transpõe o pacote N semitons (áudio via rubberband + pitches das notas). 0 = tom original")
@@ -1718,6 +1746,7 @@ if __name__ == "__main__":
             bg_video_url=args.bg_video_url,
             clean_work=args.clean_work,
             with_stems=args.with_stems,
+            keep_original=args.keep_original,
             duet=args.duet,
             backtrack=args.backtrack,
             transpose=args.transpose,

@@ -354,6 +354,73 @@ pub async fn fetch_package_assets(
     })
 }
 
+/// Runs pipeline/song_audio.py, which prints one JSON line. Its own errors
+/// come back as {"error": "..."}, already in the interface language.
+async fn song_audio(
+    app: &tauri::AppHandle,
+    lang: &str,
+    yt_cookies_browser: Option<&str>,
+    args: &[&str],
+) -> Result<serde_json::Value, String> {
+    let (code_dir, python_exe) = resolve_sidecar(app, lang)?;
+    let mut cmd = Command::new(&python_exe);
+    cmd.args(["-m", "pipeline.song_audio"]).args(args).current_dir(&code_dir).kill_on_drop(true);
+    if let Some(b) = yt_cookies_browser.map(str::trim).filter(|b| !b.is_empty()) {
+        cmd.env(YT_COOKIES_ENV, b);
+    }
+    cmd.env("USKMAKER_LANG", lang).env("PYTHONUTF8", "1");
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let output = cmd.output().await.map_err(|e| tr_err(lang, "song_audio", &e))?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let value: Option<serde_json::Value> =
+        stdout.lines().rev().find_map(|l| serde_json::from_str(l.trim()).ok());
+    match value {
+        Some(v) => match v.get("error").and_then(|e| e.as_str()) {
+            Some(err) => Err(err.to_string()),
+            None => Ok(v),
+        },
+        None => {
+            let err = String::from_utf8_lossy(&output.stderr);
+            let last = err.trim().lines().last().unwrap_or("").to_string();
+            Err(tr(lang, "song_audio").replace("{err}", &last))
+        }
+    }
+}
+
+/// Sound files of a finished song: name, length, kind; the [ORG] copy first.
+#[tauri::command]
+pub async fn list_song_audio(app: tauri::AppHandle, dir: String, lang: String) -> Result<serde_json::Value, String> {
+    song_audio(&app, &lang, None, &["list", "--dir", &dir]).await
+}
+
+/// Rebuilds only the sound of a finished song (instrumental, with backing
+/// vocals or original); notes and lyrics stay as they are.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn rebuild_song_audio(
+    app: tauri::AppHandle,
+    dir: String,
+    source: String,
+    mode: String,
+    format: String,
+    stems: bool,
+    allow_length: bool,
+    yt_cookies_browser: Option<String>,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    // "--source=..." keeps a value that starts with "-" from becoming an option
+    let source = format!("--source={source}");
+    let mut args = vec!["rebuild", "--dir", &dir, &source, "--mode", &mode, "--format", &format];
+    if stems {
+        args.push("--stems");
+    }
+    if allow_length {
+        args.push("--allow-length");
+    }
+    song_audio(&app, &lang, yt_cookies_browser.as_deref(), &args).await
+}
+
 /// Runs `pick_cover.py` (network only, no AI) and returns its JSON.
 async fn run_pick_cover(
     app: &tauri::AppHandle,

@@ -461,6 +461,30 @@ MESSAGES: dict[str, dict[str, str]] = {
         "pt": "[green]OK[/green] Vídeo incluído no pacote: {path}",
         "en": "[green]OK[/green] Video included in the package: {path}",
     },
+    "main.org_ok": {
+        "pt": "[green]OK[/green] Original com voz guardado na pasta da música: {path}",
+        "en": "[green]OK[/green] Original with vocals kept in the song folder: {path}",
+    },
+    "main.org_fail": {
+        "pt": "[yellow]AVISO[/yellow] Não consegui guardar a cópia do original com voz: {err}. A música está em ordem.",
+        "en": "[yellow]WARNING[/yellow] Could not keep a copy of the original with vocals: {err}. The song is fine.",
+    },
+    "audio.no_chart": {
+        "pt": "Não há o .txt da música em {path}.",
+        "en": "There is no song .txt in {path}.",
+    },
+    "audio.no_source": {
+        "pt": "Arquivo de origem não encontrado: {path}",
+        "en": "Source file not found: {path}",
+    },
+    "audio.no_voice": {
+        "pt": "{file} não é o original completo com voz, então não dá para refazer o som a partir dele. Escolha outra origem.",
+        "en": "{file} is not the full original with vocals, so the sound cannot be rebuilt from it. Pick another source.",
+    },
+    "audio.locked": {
+        "pt": "Não dá para substituir {file} porque outro programa (o jogo, por exemplo) está usando o arquivo. Feche-o e tente de novo.",
+        "en": "{file} cannot be replaced because another program (such as the game) is using it. Close it and try again.",
+    },
     "main.stems_converting": {
         "pt": "[cyan]Convertendo faixas separadas (voz/instrumental)...[/cyan]",
         "en": "[cyan]Converting separate tracks (vocals/instrumental)...[/cyan]",
