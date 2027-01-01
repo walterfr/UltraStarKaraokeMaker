@@ -208,9 +208,11 @@ jobs:
   publish-msstore:
     name: Publish to Microsoft Store
     needs: build
-    # PAUSADO (10/12/2026): app removido da loja; enviar agora apagaria o rascunho
-    # e mandaria um MSIX ainda não testado. Reativar: tirar o `false &&`.
-    if: ${{ false && startsWith(github.ref, 'refs/tags/v') }}
+    # Reativado em 01/01/2027 (pausado desde 10/12/2026, app fora da loja).
+    # A caixa de IA generativa (Declarações) não existe na Ingestion API: o
+    # rascunho novo a copia da última versão publicada (v2.18.1, marcada).
+    # Não deixar rascunho manual aberto no Partner Center: a API não o apaga.
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
     permissions:
       contents: read
     uses: ./.github/workflows/publish-msstore.yml

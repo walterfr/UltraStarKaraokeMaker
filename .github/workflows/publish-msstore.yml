@@ -13,6 +13,10 @@ name: Publish to Microsoft Store
 # Por isso o build-windows.yml o chama como job `publish-msstore` (needs: build)
 # em tags v*, igual a `publish-itch` e `publish-winget`.
 #
+# `--noCommit` NÃO serve para conferir o pacote: a Ingestion API só processa o
+# zip enviado no commit, então o rascunho segue mostrando o pacote anterior
+# (foi o que pareceu "o pacote não entra" em 24/12/2026, run 50905827529).
+#
 # Disparo manual (republicar ou testar em rascunho `--noCommit`):
 #   gh workflow run publish-msstore.yml -R walterfr/UltraStarKaraokeMaker -f release_tag=v2.12.0 -f no_commit=true
 
