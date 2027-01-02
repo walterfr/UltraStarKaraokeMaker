@@ -4,6 +4,12 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Unreleased]
+
+### Adicionado
+
+- **Tela de carregamento escura na abertura**: define `backgroundColor` escuro na janela do Tauri e exibe logo + barra de progresso animada em `index.html`/`src/splash.css` enquanto o React carrega, evitando o clarão branco inicial.
+
 ## [2.20.0] - 2026-12-30
 
 Sete contribuições de @Gacek56: cópias de segurança na Revisão, capa anterior guardada, música de volta ao formulário, prévia da atualização das ferramentas de IA, marcas na letra, vídeo do link da música e instalador em polonês.
