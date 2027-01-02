@@ -4,6 +4,6 @@ export function backupLabel(id: string, lang: string): string | null {
   const m = id.match(/^(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)(?:_(\d+))?$/);
   if (!m) return null;
   const [, y, mo, d, h, mi, n] = m;
-  const date = lang === "pl" ? `${d}.${mo}.${y}` : lang === "pt" ? `${d}/${mo}/${y}` : `${y}-${mo}-${d}`;
+  const date = lang === "pl" ? `${d}.${mo}.${y}` : lang === "pt" || lang === "es" ? `${d}/${mo}/${y}` : `${y}-${mo}-${d}`;
   return `${date}, ${h}:${mi}${n ? ` (${n})` : ""}`;
 }
