@@ -135,6 +135,7 @@ fn tr_pl(key: &str) -> Option<&'static str> {
         "fetch_assets" => "Błąd pobierania materiałów: {err}",
         "fetch_assets_failed" => "Nie udało się pobrać materiałów (czy środowisko AI jest zainstalowane?): {err}",
         "deps_missing" => "Środowisko AI jest niekompletne: brakuje bibliotek {mods} (instalacja nie została dokończona). Uruchom ponownie „Zainstaluj środowisko AI”.",
+        "song_audio" => "Nie udało się przetworzyć dźwięku piosenki: {err}",
         "us_not_game" => "Ten program to nie UltraStar Deluxe 2026.12.1 lub nowsze: {path}\nZaktualizuj grę albo wskaż inną w Opcje > Zaawansowane.",
         "us_no_song" => "W tym folderze nie ma pliku .txt piosenki: {path}",
         "us_start" => "Błąd uruchamiania UltraStar Deluxe: {err}",
@@ -187,6 +188,7 @@ fn tr(lang: &str, key: &str) -> &'static str {
         "fetch_assets" => if en { "Error downloading assets: {err}" } else { "Erro ao baixar os complementos: {err}" },
         "fetch_assets_failed" => if en { "Asset download failed (is the AI environment set up?): {err}" } else { "O download dos complementos falhou (o ambiente de IA foi configurado?): {err}" },
         "deps_missing" => if en { "The AI environment is incomplete: the libraries {mods} are missing (the setup didn't finish). Run 'Set up AI environment' again." } else { "O ambiente de IA está incompleto: faltam as bibliotecas {mods} (o setup não terminou). Rode 'Configurar ambiente de IA' de novo." },
+        "song_audio" => if en { "The sound of the song could not be processed: {err}" } else { "Não consegui processar o som da música: {err}" },
         "us_not_game" => if en { "This program is not UltraStar Deluxe 2026.12.1 or later: {path}\nUpdate the game or choose another one in Options > Advanced." } else { "Este programa não é o UltraStar Deluxe 2026.12.1 ou mais novo: {path}\nAtualize o jogo ou escolha outro em Opções > Avançado." },
         "us_no_song" => if en { "No song .txt in this folder: {path}" } else { "Nenhum .txt de música nesta pasta: {path}" },
         "us_start" => if en { "Error starting UltraStar Deluxe: {err}" } else { "Erro ao abrir o UltraStar Deluxe: {err}" },
@@ -293,6 +295,9 @@ struct PipelineInput {
     /// (#VOCALS/#INSTRUMENTAL). Opt-in: o pacote quase triplica de tamanho.
     #[serde(default)]
     with_stems: bool,
+    /// Guarda também a gravação original com voz ("[ORG]").
+    #[serde(default)]
+    keep_original: bool,
     /// Modo dueto: o sidecar lê as tags P1:/P2:/P1&P2: da letra e escreve o
     /// formato de dueto (#P1/#P2, blocos P1/P2). Opt-in.
     #[serde(default)]
@@ -841,6 +846,7 @@ async fn run_pipeline(
         "bg_video_url": input.bg_video_url.as_deref().map(str::trim).filter(|s| !s.is_empty()),
         "clean_work": input.clean_work,
         "with_stems": input.with_stems,
+        "keep_original": input.keep_original,
         "duet": input.duet,
         "backtrack": input.backtrack,
         "transpose": input.transpose,
@@ -1318,6 +1324,8 @@ fn main() {
             package::analyze_package,
             package::scan_library,
             tools::fetch_package_assets,
+            tools::list_song_audio,
+            tools::rebuild_song_audio,
             tools::search_covers,
             tools::apply_cover,
             tools::cover_from_video,

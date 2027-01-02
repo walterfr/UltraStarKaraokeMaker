@@ -143,6 +143,7 @@ function App() {
   // o chart .txt recria os dados auxiliares. Padrão desligado.
   const [cleanExtras, setCleanExtras] = useState(saved.cleanExtras ?? false);
   const [withStems, setWithStems] = useState(saved.withStems ?? false);
+  const [keepOriginal, setKeepOriginal] = useState(saved.keepOriginal ?? false);
   const [duet, setDuet] = useState(saved.duet ?? false);
   const [backtrack, setBacktrack] = useState(saved.backtrack ?? false);
   // Devolve as vozes de apoio ao instrumental. Só vale com o backtrack
@@ -380,9 +381,9 @@ function App() {
 
   // ------------------------------------------------ persistência leve
   useEffect(() => {
-    const settings: PersistedSettings = { sourceMode, language, outDir, withVideo, bgVideo, cleanWork, cleanExtras, withStems, duet, backtrack, keepHarmonies, yargExport, mp4Export, midiExport, whisperModel, ytCookiesBrowser, romanize, strictLrc, verifyAlignmentOn: verifyAlignmentPref ?? undefined, audioFormat, maxVideoResolution };
+    const settings: PersistedSettings = { sourceMode, language, outDir, withVideo, bgVideo, cleanWork, cleanExtras, withStems, keepOriginal, duet, backtrack, keepHarmonies, yargExport, mp4Export, midiExport, whisperModel, ytCookiesBrowser, romanize, strictLrc, verifyAlignmentOn: verifyAlignmentPref ?? undefined, audioFormat, maxVideoResolution };
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-  }, [sourceMode, language, outDir, withVideo, bgVideo, cleanWork, cleanExtras, withStems, duet, backtrack, keepHarmonies, yargExport, mp4Export, midiExport, whisperModel, ytCookiesBrowser, romanize, strictLrc, verifyAlignmentPref, audioFormat, maxVideoResolution]);
+  }, [sourceMode, language, outDir, withVideo, bgVideo, cleanWork, cleanExtras, withStems, keepOriginal, duet, backtrack, keepHarmonies, yargExport, mp4Export, midiExport, whisperModel, ytCookiesBrowser, romanize, strictLrc, verifyAlignmentPref, audioFormat, maxVideoResolution]);
 
   useEffect(() => {
     try {
@@ -868,6 +869,7 @@ function App() {
       bgVideoUrl: sourceMode === "file" && bgVideo ? bgVideoUrl.trim() || null : null,
       cleanWork,
       withStems,
+      keepOriginal,
       duet,
       backtrack,
       keepHarmonies: backtrack ? keepHarmonies : false,
@@ -1494,6 +1496,7 @@ function App() {
         analysis={analysis}
         assetMsg={assetMsg}
         fetchingAssets={fetchingAssets}
+        isRunning={isRunning}
         onDownloadMissing={downloadMissingAssets}
         onEditNotes={() => { setReviewDir(analysis.dir); setAnalysis(null); }}
         onCoverApplied={(c) => setAnalysis({ ...analysis, hasCover: !!c.cover, hasBg: !!c.bg })}
@@ -1921,6 +1924,16 @@ function App() {
           />
           {t("withStemsLabel")}
           <Tip text={t("withStemsHint")} />
+        </label>
+        <label className="checkbox-line" title={t("keepOriginalHint")}>
+          <input
+            type="checkbox"
+            checked={keepOriginal}
+            onChange={(e) => setKeepOriginal(e.target.checked)}
+            disabled={isRunning}
+          />
+          {t("keepOriginalLabel")}
+          <Tip text={t("keepOriginalHint")} />
         </label>
         {ROMANIZABLE_LANGS.has(language) && (
           <label className="checkbox-line" title={t("romanizeHint")}>
