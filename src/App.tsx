@@ -51,6 +51,7 @@ import { LANGUAGES, languageName, NON_LATIN_LANGS, ROMANIZABLE_LANGS } from "./a
 import LogoMark from "./app/LogoMark";
 import AboutDialog from "./app/AboutDialog";
 import LibraryDialog from "./app/LibraryDialog";
+import EncodingDialog from "./app/EncodingDialog";
 import AssetPanel from "./app/AssetPanel";
 import VideoChoice, { type FoundVideo } from "./app/VideoChoice";
 import QueuePanel from "./app/QueuePanel";
@@ -249,6 +250,7 @@ function App() {
   // splash: visível na abertura, some com fade (leve - overlay, sem janela extra)
   const [splashState, setSplashState] = useState<"show" | "fade" | "gone">("show");
   const [showAbout, setShowAbout] = useState(false);
+  const [showEncoding, setShowEncoding] = useState(false);
   const [appVersion, setAppVersion] = useState("");
   const [pixCopied, setPixCopied] = useState(false);
   const [availableUpdate, setAvailableUpdate] = useState<OtaUpdate | null>(null);
@@ -1556,8 +1558,10 @@ function App() {
         onInstallOta={installOtaUpdate}
         onUpdateEnv={() => void checkTools()}
         onReviewExisting={pickPackageToReview}
+        onEncoding={() => setShowEncoding(true)}
         onAbout={() => setShowAbout(true)}
       />
+      {showEncoding && <EncodingDialog outDir={outDir} onClose={() => setShowEncoding(false)} />}
       <SetupStatus
         env={env}
         envProblems={envProblems}

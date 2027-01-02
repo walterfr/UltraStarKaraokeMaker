@@ -49,6 +49,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod encoding;
 mod midi;
 
 use serde::{Deserialize, Serialize};
@@ -129,6 +130,10 @@ fn tr_pl(key: &str) -> Option<&'static str> {
         "write_file" => "Błąd zapisu '{path}': {err}",
         "write_txt_path" => "Błąd zapisu '{path}': {err}",
         "open_folder" => "Błąd otwierania folderu: {err}",
+        "song_encoding" => "Nie udało się sprawdzić ani poprawić plików piosenek. {err}",
+        "enc_no_score_copy" => "Nie udało się skopiować rekordów i playlist gry. Żaden plik nie został zmieniony.",
+        "enc_no_backup" => "Nie udało się utworzyć kopii zapasowej. Żaden plik nie został zmieniony.",
+        "enc_bad_backup" => "Nie można odczytać tej kopii.",
         "setup_spawn" => "Błąd uruchamiania instalacji: {err}",
         "setup_failed" => "Instalacja nie powiodła się. Zobacz log w '{log}'.",
         "read_tags" => "Błąd odczytu tagów pliku: {err}",
@@ -181,6 +186,10 @@ fn tr(lang: &str, key: &str) -> &'static str {
         "write_file" => if en { "Error writing '{path}': {err}" } else { "Erro ao gravar '{path}': {err}" },
         "write_txt_path" => if en { "Error writing '{path}': {err}" } else { "Erro ao escrever '{path}': {err}" },
         "open_folder" => if en { "Error opening the folder: {err}" } else { "Erro ao abrir a pasta: {err}" },
+        "song_encoding" => if en { "The song files could not be checked or corrected. {err}" } else { "Não consegui verificar nem corrigir os arquivos das músicas. {err}" },
+        "enc_no_score_copy" => if en { "The scores and playlists of the game could not be copied. No file was changed." } else { "Não foi possível copiar as pontuações e playlists do jogo. Nenhum arquivo foi alterado." },
+        "enc_no_backup" => if en { "The backup could not be made. No file was changed." } else { "Não foi possível criar a cópia de segurança. Nenhum arquivo foi alterado." },
+        "enc_bad_backup" => if en { "This backup cannot be read." } else { "Não foi possível ler esta cópia de segurança." },
         "setup_spawn" => if en { "Error starting the setup: {err}" } else { "Erro ao iniciar o setup: {err}" },
         "setup_failed" => if en { "Setup failed. See the log at '{log}'." } else { "O setup falhou. Veja o log em '{log}'." },
         "read_tags" => if en { "Error reading the file's tags: {err}" } else { "Erro ao ler as tags do arquivo: {err}" },
@@ -1332,6 +1341,8 @@ fn main() {
             package::export_song_midi,
             package::export_song_usdb,
             cancel_pipeline,
+            encoding::song_encoding,
+            ultrastar::ultrastar_places,
             environment::check_environment,
             environment::torch_cuda_available,
             environment::installer_language,
