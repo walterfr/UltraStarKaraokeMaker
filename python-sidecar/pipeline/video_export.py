@@ -64,13 +64,11 @@ COLOR_OUTLINE = "&H00000000"    # contorno preto: legível sobre qualquer fundo
 
 # Margem inferior (distância até a base da tela) de cada elemento. O
 # alinhamento 2 do ASS ancora no rodapé, então MAIOR = mais para cima.
-# Os três valores são espaçados para NÃO colidirem: a linha principal ocupa
-# cerca de 65 px de altura a partir de MARGIN_V_MAIN, e a prévia cerca de 45 px
-# a partir de MARGIN_V_NEXT. A contagem regressiva fica ACIMA da linha
-# principal - ela aparece enquanto a linha já está na tela (é esse o ponto:
-# "prepare-se, começa agora"), então precisa de faixa própria.
-MARGIN_V_MAIN = 150
-MARGIN_V_NEXT = 78
+# Os dois slots alternam entre cima e baixo com o MESMO tamanho e cor (sem
+# saltar e sem prévia cinza). Cada linha usa ~65 px de altura; com 165 e 60 há
+# folga clara entre eles. A contagem regressiva fica ACIMA do slot de cima.
+MARGIN_V_MAIN = 165
+MARGIN_V_NEXT = 60
 MARGIN_V_COUNTDOWN = MARGIN_V_MAIN + 95
 
 # Quantos segundos antes a linha aparece, para dar tempo de ler.
@@ -363,45 +361,57 @@ def build_ass(song: Song, lead_in_s: float = LEAD_IN_S) -> str:
     )
 
     events: list[str] = []
+    # Dois slots fixos alternados (0 = cima / MARGIN_V_MAIN, 1 = baixo / MARGIN_V_NEXT).
+    # Cada frase nasce, espera em branco e se preenche em âmbar no MESMO lugar,
+    # sem saltar de posição nem mudar de tamanho/cor.
+    slot_disappear = [0.0, 0.0]
+    prev_appear = 0.0
+    prev_end = 0.0
     for idx, syls in enumerate(lines):
         line_start = syls[0].start_s
         line_end = max(s.end_s for s in syls)
-        prev_end = max(s.end_s for s in lines[idx - 1]) if idx else 0.0
+        gap = (line_start - prev_end) if idx else 0.0
 
-        # Não deixa a linha nova aparecer por cima da anterior ainda na tela.
-        appear = max(prev_end + 0.05, line_start - lead_in_s)
-        appear = min(appear, line_start)
+        slot = idx % 2
+        margin_v = MARGIN_V_MAIN if slot == 0 else MARGIN_V_NEXT
+
+        # Se a próxima linha vem logo em seguida, pode entrar junto com a
+        # anterior no outro slot assim que o seu próprio slot estiver livre.
+        if idx > 0 and gap <= COUNTDOWN_MIN_GAP_S:
+            earliest = min(line_start - lead_in_s, prev_appear)
+        else:
+            earliest = line_start - lead_in_s
+
+        # Nunca sobrepõe a linha anterior que ocupou o MESMO slot.
+        min_start = (slot_disappear[slot] + 0.05) if idx >= 2 else 0.0
+        appear = min(max(min_start, earliest), line_start)
+
         disappear = line_end + LINGER_S
+        # Nunca sobrepõe a próxima linha que vai ocupar o MESMO slot.
+        if idx + 2 < len(lines):
+            disappear = min(disappear, max(line_end, lines[idx + 2][0].start_s - 0.05))
 
         style = "MainP2" if (song.duet and syls[0].singer == 2) else "Main"
         # O tempo REAL de leitura é medido do aparecimento até a 1ª sílaba -
         # não é o lead_in_s nominal, porque `appear` pode ter sido empurrado
-        # pra frente pelo fim da linha anterior. Passar o nominal aqui
-        # reintroduziria o mesmo deslocamento, só que menor.
+        # pra frente pelo fim da linha anterior no mesmo slot.
         events.append(
             _dialogue(appear, disappear, style,
                       line_to_karaoke_text(syls, line_start - appear),
-                      MARGIN_V_MAIN)
+                      margin_v)
         )
 
-        # Prévia da PRÓXIMA linha, embaixo e apagada, enquanto esta é cantada.
-        if idx + 1 < len(lines):
-            nxt = lines[idx + 1]
-            preview = ass_escape("".join(s.text for s in nxt).strip())
-            if preview:
-                events.append(
-                    _dialogue(appear, min(disappear, nxt[0].start_s),
-                              "Next", preview, MARGIN_V_NEXT)
-                )
-
         # Contagem regressiva nos intervalos longos (intro, solo, ponte).
-        gap = line_start - prev_end
         if gap > COUNTDOWN_MIN_GAP_S:
             cd_len = COUNTDOWN_DOTS * COUNTDOWN_DOT_S
             events.append(
                 _dialogue(line_start - cd_len, line_start, "Next",
                           _countdown_text(), MARGIN_V_COUNTDOWN)
             )
+
+        slot_disappear[slot] = disappear
+        prev_appear = appear
+        prev_end = line_end
 
     return header + "".join(events)
 
@@ -426,12 +436,12 @@ def _background_input_args(background: Path | None,
     video_exts = {".mp4", ".webm", ".mkv", ".mov", ".avi"}
     image_exts = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 
-    # scale + crop = "cobrir" mantendo proporção (sem barras pretas, sem
-    # esticar). force_original_aspect_ratio=increase preenche e o crop apara.
-    cover = (
-        f"scale={VIDEO_W}:{VIDEO_H}:force_original_aspect_ratio=increase,"
-        f"crop={VIDEO_W}:{VIDEO_H},setsar=1"
-    )
+    # scale + pad = "conter" mantendo proporção (sem zoom e sem cortar).
+    # Fundos 16:9 preenchem 1280x720 inteiros; fundos quadrados/verticais ficam
+    # centralizados com laterais escuras (#0D1220). O pad vai depois do eq para
+    # que as barras não fiquem cinzentas/alteradas.
+    scale = f"scale={VIDEO_W}:{VIDEO_H}:force_original_aspect_ratio=decrease"
+    pad = f"pad={VIDEO_W}:{VIDEO_H}:(ow-iw)/2:(oh-ih)/2:color=0x0D1220,setsar=1"
 
     if background and background.exists():
         ext = background.suffix.lower()
@@ -445,12 +455,12 @@ def _background_input_args(background: Path | None,
             args += ["-i", str(background)]
             return (
                 args,
-                f"[0:v]{cover},eq=brightness=-0.18:saturation=0.9,fps={FPS}[bg]",
+                f"[0:v]{scale},eq=brightness=-0.18:saturation=0.9,{pad},fps={FPS}[bg]",
             )
         if ext in image_exts:
             return (
                 ["-loop", "1", "-framerate", str(FPS), "-i", str(background)],
-                f"[0:v]{cover},eq=brightness=-0.12[bg]",
+                f"[0:v]{scale},eq=brightness=-0.12,{pad}[bg]",
             )
 
     return (
