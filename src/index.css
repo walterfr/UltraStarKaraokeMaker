@@ -1335,6 +1335,7 @@ body { overflow: hidden; }
    status + botão LRCLIB à direita (o mockup) */
 .lyrics-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
   margin-bottom: 0.35rem;

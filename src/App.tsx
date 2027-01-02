@@ -799,6 +799,36 @@ function App() {
     }
   }
 
+  // Words, title and author from a MusicXML score. The fields the user already
+  // filled in stay; a score has no times, so an old synced text is dropped.
+  async function applyScoreLyrics() {
+    const file = await openDialog({
+      multiple: false,
+      filters: [{ name: t("scoreFiles"), extensions: ["musicxml", "xml", "mxl", "mscz"] }],
+    });
+    if (typeof file !== "string") return;
+    setLyricsSearching(true);
+    setLyricsSearchMsg(null);
+    setLyricsCandidates([]);
+    try {
+      const r = await invoke<{ title: string; author: string; lyrics: string; error?: string }>("score_lyrics", { file, lang });
+      if (r.error) {
+        setLyricsSearchMsg({ kind: "err", text: r.error });
+        return;
+      }
+      if (lyricsText.trim() && !(await ask(t("lyricsOverwriteConfirm"), { title: "USKMaker" }))) return;
+      setLyricsText(r.lyrics);
+      setSyncedLyrics(null);
+      if (!title.trim() && r.title) setTitle(r.title);
+      if (!artist.trim() && r.author) setArtist(r.author);
+      setLyricsSearchMsg({ kind: "ok", text: t("scoreDone") });
+    } catch (err) {
+      setLyricsSearchMsg({ kind: "err", text: String(err) });
+    } finally {
+      setLyricsSearching(false);
+    }
+  }
+
   // Aplica um .lrc colado à mão - mesmo destino (syncedLyrics/lyricsText) da
   // busca automática bem-sucedida, então o pipeline trata os dois caminhos
   // de forma idêntica (inclusive o guard de duração divergente).
@@ -1730,6 +1760,9 @@ function App() {
               {t("ytSubsButton")}
             </button>
           )}
+          <button className="mini-button" title={t("scoreHint")} onClick={() => void applyScoreLyrics()} disabled={isRunning || lyricsSearching}>
+            {t("scoreButton")}
+          </button>
         </div>
         {lyricsCandidates.length > 0 && !isRunning && (
           <details className="lyrics-candidates" open={!lyricsText.trim()}>

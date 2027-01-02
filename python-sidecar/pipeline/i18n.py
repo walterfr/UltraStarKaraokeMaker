@@ -940,6 +940,26 @@ MESSAGES: dict[str, dict[str, str]] = {
         "pt": "O alinhamento não coube entre as âncoras (trecho curto demais para a letra?).",
         "en": "The alignment didn't fit between the anchors (section too short for the lyrics?).",
     },
+    "score.mscz": {
+        "pt": "Este é um arquivo do MuseScore. Abra-o no MuseScore (gratuito) e escolha Arquivo > Exportar > MusicXML.",
+        "en": "This is a MuseScore file. Open it in MuseScore (free) and choose File > Export > MusicXML.",
+    },
+    "score.not_score": {
+        "pt": "Este arquivo não é uma partitura MusicXML: {file}",
+        "en": "This file is not a MusicXML score: {file}",
+    },
+    "score.timewise": {
+        "pt": "Partitura no formato raro \"score-timewise\". Abra-a no MuseScore e exporte como MusicXML.",
+        "en": "The score uses the rare \"score-timewise\" layout. Open it in MuseScore and export it as MusicXML.",
+    },
+    "score.empty": {
+        "pt": "Não há notas nesta partitura.",
+        "en": "There are no notes in this score.",
+    },
+    "score.no_words": {
+        "pt": "Esta partitura não tem letra embaixo das notas.",
+        "en": "This score has no words under the notes.",
+    },
     "realign.no_audio": {
         "pt": "Áudio da música não encontrado em {path}.",
         "en": "Song audio not found in {path}.",

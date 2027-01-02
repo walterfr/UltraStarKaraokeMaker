@@ -325,6 +325,19 @@ pub async fn read_audio_tags(
     Ok(serde_json::to_value(tags).unwrap_or_else(|_| serde_json::json!({})))
 }
 
+/// Title, author and words of a MusicXML score (python-sidecar/pipeline/score_lyrics.py).
+#[tauri::command]
+pub async fn score_lyrics(app: tauri::AppHandle, file: String, lang: String) -> Result<serde_json::Value, String> {
+    let (code_dir, python) = resolve_sidecar(&app, &lang)?;
+    let mut cmd = Command::new(&python);
+    cmd.args(["-m", "pipeline.score_lyrics", &format!("--file={file}")]);
+    cmd.current_dir(&code_dir).env("USKMAKER_LANG", &lang).env("PYTHONUTF8", "1");
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let out = cmd.output().await.map_err(|e| e.to_string())?;
+    serde_json::from_slice(&out.stdout).map_err(|_| String::from_utf8_lossy(&out.stderr).trim().to_string())
+}
+
 /// Baixa os assets faltantes (capa/fundo/vídeo) de um pacote já existente.
 /// Roda o script leve `fetch_assets.py` (só rede, sem GPU/sidecar). `want` é
 /// "cover,bg,video" (subconjunto). Devolve o JSON do script
