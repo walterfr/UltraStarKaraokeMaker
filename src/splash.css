@@ -1,0 +1,71 @@
+html,
+body {
+  margin: 0;
+  background: #121218;
+  color: #e8e8ec;
+}
+
+.usk-splash {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #121218;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  user-select: none;
+}
+
+.usk-splash-logo {
+  animation: usk-splash-pulse 1.8s ease-in-out infinite;
+  filter: drop-shadow(0 0 18px rgba(79, 142, 247, 0.25));
+}
+
+.usk-splash-title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #e8e8ec;
+}
+
+.usk-splash-bar {
+  width: 220px;
+  height: 4px;
+  border-radius: 999px;
+  background: #1e1e2a;
+  overflow: hidden;
+  position: relative;
+}
+
+.usk-splash-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 45%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4f8ef7, #7fabf9);
+  animation: usk-splash-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes usk-splash-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes usk-splash-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(240%);
+  }
+}
