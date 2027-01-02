@@ -42,6 +42,13 @@ from .proc_utils import ffmpeg_exe, run_subprocess
 # - diferente do Demucs, que só separa vocal de instrumental). SDR 10.19dB,
 # modelo estabelecido/bem avaliado na comunidade (aufr33 + viperx).
 LEAD_VOCAL_MODEL = "mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
+STEM_FISSION_DEFAULT_MODEL = "v1-Small"
+STEM_FISSION_INSTALL_HINT = (
+    "stem-fission binary not found. Install it in an isolated environment (it requires torch>=2.11, "
+    "which conflicts with whisperx's torch~=2.8 pin):\n"
+    "  uv tool install --python 3.12 --torch-backend=auto git+https://github.com/facebookresearch/stem-fission\n"
+    "Or set USKMAKER_STEM_FISSION_BIN to the full path of stem-fission.exe."
+)
 
 
 @dataclass
@@ -83,6 +90,74 @@ def _separate_with_roformer(
     return Stems(vocals=vocals, instrumental=instrumental)
 
 
+def _resolve_stem_fission_bin() -> str:
+    override = os.environ.get("USKMAKER_STEM_FISSION_BIN", "").strip()
+    if override:
+        return override
+    found = shutil.which("stem-fission")
+    if found:
+        return found
+    raise RuntimeError(STEM_FISSION_INSTALL_HINT)
+
+
+def _mix_instrumental_stems(result_dir: Path, out_wav: Path) -> None:
+    import numpy as np
+    import soundfile as sf
+
+    mixed = None
+    sample_rate = None
+    for name in ("drums.wav", "bass.wav", "other.wav"):
+        stem_path = result_dir / name
+        if not stem_path.exists():
+            continue
+        data, sr = sf.read(str(stem_path), dtype="float32", always_2d=True)
+        if mixed is None:
+            mixed = data.copy()
+            sample_rate = sr
+        else:
+            n = min(len(mixed), len(data))
+            mixed[:n] += data[:n]
+    if mixed is None or sample_rate is None:
+        raise RuntimeError(t("separate.no_stems", path=result_dir))
+    np.clip(mixed, -1.0, 1.0, out=mixed)
+    sf.write(str(out_wav), mixed, sample_rate, subtype="FLOAT")
+
+
+def _separate_with_stem_fission(
+    input_wav: Path,
+    out_dir: Path,
+    model: str = STEM_FISSION_DEFAULT_MODEL,
+    device: str = "cuda",
+    quality: str | None = None,
+) -> Stems:
+    sf_bin = _resolve_stem_fission_bin()
+    target_root = out_dir / "stem-fission" / model
+    target_root.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        sf_bin,
+        str(input_wav),
+        "--model", model,
+        "--output-dir", str(target_root),
+        "--device", device,
+    ]
+    q = (quality or os.environ.get("USKMAKER_STEM_FISSION_QUALITY", "")).strip()
+    if q:
+        cmd.extend(["--quality", q])
+    print(t("separate.diag_before", cmd=cmd), flush=True)
+    run_subprocess(cmd)
+    print(t("separate.diag_after"), flush=True)
+
+    result_dir = target_root / input_wav.stem
+    vocals = result_dir / "vocals.wav"
+    instrumental = result_dir / "no_vocals.wav"
+    if not vocals.exists():
+        raise RuntimeError(t("separate.no_stems", path=result_dir))
+    _mix_instrumental_stems(result_dir, instrumental)
+    if not instrumental.exists():
+        raise RuntimeError(t("separate.no_stems", path=result_dir))
+    return Stems(vocals=vocals, instrumental=instrumental)
+
+
 def _mps_available() -> bool:
     if sys.platform != "darwin" or os.environ.get("USKMAKER_NO_MPS"):
         return False
@@ -101,11 +176,27 @@ def separate_vocals(
     device: str = "cuda",
     backend: str = "demucs",
 ) -> Stems:
+    if backend == "demucs" and os.environ.get("USKMAKER_SEPARATOR", "").strip().lower() == "stem-fission":
+        backend = "stem-fission"
+
     if backend == "roformer":
         return _separate_with_roformer(
             input_wav,
             out_dir,
             model=model if model != "htdemucs" else LEAD_VOCAL_MODEL,
+        )
+
+    if backend == "stem-fission":
+        sf_model = (
+            model
+            if model != "htdemucs"
+            else (os.environ.get("USKMAKER_STEM_FISSION_MODEL", "").strip() or STEM_FISSION_DEFAULT_MODEL)
+        )
+        return _separate_with_stem_fission(
+            input_wav,
+            out_dir,
+            model=sf_model,
+            device=device,
         )
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -257,8 +348,9 @@ if __name__ == "__main__":
     parser.add_argument("--out", default="./work/stems", help="Pasta de saída")
     parser.add_argument("--model", default="htdemucs")
     parser.add_argument("--device", default="cuda", choices=["cuda", "cpu"])
+    parser.add_argument("--backend", default="demucs", choices=["demucs", "roformer", "stem-fission"])
     args = parser.parse_args()
 
-    stems = separate_vocals(Path(args.input), Path(args.out), args.model, args.device)
+    stems = separate_vocals(Path(args.input), Path(args.out), args.model, args.device, backend=args.backend)
     print(f"[OK] Vocal isolado em: {stems.vocals}")
     print(f"[OK] Instrumental em:  {stems.instrumental}")

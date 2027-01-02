@@ -1111,6 +1111,8 @@ def run_pipeline(
     strict_lrc: bool = False,
     verify_alignment: bool | None = None,
     skip_separation: bool = False,
+    separator: str = "demucs",
+    stem_fission_model: str = "v1-Small",
 ):
     global _debug_log_path
 
@@ -1228,7 +1230,13 @@ def run_pipeline(
         # Sobra de uma geração "já é voz" nesta pasta: a Revisão pegaria ela no
         # lugar do stem do Demucs (ver separate.vocals_only_stems).
         (work_path / "stems" / "vocals.wav").unlink(missing_ok=True)
-        stems = separate_vocals(source.audio_wav, work_path / "stems", device=device)
+        stems = separate_vocals(
+            source.audio_wav,
+            work_path / "stems",
+            model=stem_fission_model if separator == "stem-fission" else "htdemucs",
+            device=device,
+            backend=separator,
+        )
     debug_log(f"ETAPA 2 - concluída. vocals={stems.vocals} instrumental={stems.instrumental}")
     console.print(t("main.vocal_ok", path=stems.vocals))
     console.print(t("main.instrumental_ok", path=stems.instrumental))
@@ -1673,6 +1681,10 @@ if __name__ == "__main__":
     parser.add_argument("--aligner", default=DEFAULT_ALIGNER, choices=list(ALIGNERS),
                         help="Alinhador letra<->áudio: ctc = letra inteira de uma vez (padrão; cai no whisper "
                              "se a letra tiver outro alfabeto), whisper = transcrição livre + âncoras (o de antes)")
+    parser.add_argument("--separator", default="demucs", choices=["demucs", "stem-fission"],
+                        help="Experimental: backend de separação vocal. stem-fission roda como subprocesso isolado (ver separate.py)")
+    parser.add_argument("--stem-fission-model", default="v1-Small", choices=["v1-Small", "v1-Large"],
+                        help="Modelo do Stem Fission quando --separator stem-fission")
     parser.add_argument("--mp4-export", action="store_true", help="Renderiza também um vídeo de karaokê '<base> (Karaoke).mp4' (letra sincronizada gravada por cima do fundo)")
     parser.add_argument("--romanize", action="store_true", help="Reescreve o texto das notas em romaji (Hepburn) via pykakasi - para letras japonesas")
     parser.add_argument(
@@ -1740,6 +1752,8 @@ if __name__ == "__main__":
             strict_lrc=args.strict_lrc,
             verify_alignment=args.verify_alignment,
             skip_separation=args.skip_separation,
+            separator=args.separator,
+            stem_fission_model=args.stem_fission_model,
         )
     except Exception:
         debug_log("EXCEÇÃO NÃO TRATADA:\n" + traceback.format_exc())
