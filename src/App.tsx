@@ -50,6 +50,7 @@ import {
 import { LANGUAGES, languageName, NON_LATIN_LANGS, ROMANIZABLE_LANGS } from "./app/languages";
 import LogoMark from "./app/LogoMark";
 import AboutDialog from "./app/AboutDialog";
+import LangMismatchDialog from "./app/LangMismatchDialog";
 import LibraryDialog from "./app/LibraryDialog";
 import AssetPanel from "./app/AssetPanel";
 import VideoChoice, { type FoundVideo } from "./app/VideoChoice";
@@ -151,6 +152,11 @@ function App() {
   const [yargExport, setYargExport] = useState(saved.yargExport ?? false);
   const [mp4Export, setMp4Export] = useState(saved.mp4Export ?? false);
   const [midiExport, setMidiExport] = useState(saved.midiExport ?? false);
+  const [langPrompt, setLangPrompt] = useState<{
+    detected: string;
+    selected: string;
+    resolve: (choice: "switch" | "keep" | "cancel") => void;
+  } | null>(null);
   const [whisperModel, setWhisperModel] = useState<string>(saved.whisperModel ?? "auto");
   const [game, setGame] = useState(loadGame);
   const [ytCookiesBrowser, setYtCookiesBrowser] = useState<string>(saved.ytCookiesBrowser ?? "");
@@ -924,16 +930,15 @@ function App() {
   // (sueco tem modelo próprio), a divisão silábica e o Whisper. Devolve o
   // idioma a usar - o setLanguage só vale no próximo render, por isso o valor
   // vai direto para o job.
-  async function resolveLanguage(): Promise<string> {
+  async function resolveLanguage(): Promise<string | null> {
     if (!suggestedLanguage) return language;
     const detected = languageName(suggestedLanguage);
     const selected = languageName(language);
-    const switchIt = await ask(t("langMismatchConfirm", { detected, selected }), {
-      title: "USKMaker",
-      okLabel: t("langSwitchTo", { lang: detected }),
-      cancelLabel: t("langKeep", { lang: selected }),
+    const choice = await new Promise<"switch" | "keep" | "cancel">((resolve) => {
+      setLangPrompt({ detected, selected, resolve });
     });
-    if (!switchIt) return language;
+    if (choice === "cancel") return null;
+    if (choice === "keep") return language;
     setLanguage(suggestedLanguage);
     return suggestedLanguage;
   }
@@ -958,6 +963,7 @@ function App() {
     if (!(await confirmLyricsWarnings())) return;
     setError(null);
     const lang = await resolveLanguage();
+    if (!lang) return;
     setQueue((q) => [...q, makeQueueItem(lang, allowEmptyLyrics)]);
     clearSongFields();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1272,7 +1278,9 @@ function App() {
     // Se o formulário está preenchido, a música atual entra como último item.
     let current: QueueItem | null = null;
     if (!formErr) {
-      current = makeQueueItem(await resolveLanguage(), allowEmptyLyrics);
+      const lang = await resolveLanguage();
+      if (!lang) return;
+      current = makeQueueItem(lang, allowEmptyLyrics);
     } else if (pending.length === 0) {
       setError(formErr.msg);
       focusField(formErr.field);
@@ -1528,6 +1536,27 @@ function App() {
           pixCopied={pixCopied}
           onCopyPix={copyPix}
           onClose={() => setShowAbout(false)}
+        />
+      )}
+      {langPrompt && (
+        <LangMismatchDialog
+          detected={langPrompt.detected}
+          selected={langPrompt.selected}
+          onSwitch={() => {
+            const done = langPrompt.resolve;
+            setLangPrompt(null);
+            done("switch");
+          }}
+          onKeep={() => {
+            const done = langPrompt.resolve;
+            setLangPrompt(null);
+            done("keep");
+          }}
+          onCancel={() => {
+            const done = langPrompt.resolve;
+            setLangPrompt(null);
+            done("cancel");
+          }}
         />
       )}
 
