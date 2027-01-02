@@ -89,6 +89,9 @@ export default function AppHeader({
           <button className={lang === "en" ? "active" : ""} onClick={() => setLang("en")}>
             EN
           </button>
+          <button className={lang === "es" ? "active" : ""} onClick={() => setLang("es")}>
+            ES
+          </button>
           <button className={lang === "pl" ? "active" : ""} onClick={() => setLang("pl")}>
             PL
           </button>

@@ -142,13 +142,61 @@ fn tr_pl(key: &str) -> Option<&'static str> {
     })
 }
 
+/// Spanish error messages. A key without a translation falls back to English.
+fn tr_es(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "res_dir" => "No se pudo localizar la carpeta de recursos de la aplicación.",
+        "code_missing" => "No se encontró el código del motor de IA en los recursos de la aplicación (reinstala USKMaker).",
+        "localappdata" => "No se pudo localizar la carpeta de datos del usuario (LOCALAPPDATA en Windows o HOME en Linux no está definida).",
+        "env_not_setup" => "El entorno de IA aún no está configurado.\n\nEjecuta una vez el script '{script}' (en la carpeta de instalación de USKMaker) para instalar las dependencias. Ubicación esperada: {venv}",
+        "server_start" => "Error al iniciar el motor de IA en segundo plano: {err}",
+        "server_stdin" => "No se pudo conectar con la entrada (stdin) del motor de IA.",
+        "server_send" => "Error al enviar el trabajo al motor de IA: {err}",
+        "save_backup_failed" => "No se pudo crear la copia de seguridad de '{path}': {err}\nNo se ha modificado nada en el disco.",
+        "restore_failed" => "No se pudo restaurar la copia ('{path}'): {err}",
+        "backup_failed" => "La canción ya tiene un paquete generado y no se pudo crear la copia de seguridad de '{path}': {err}\nNo se ha sobrescrito nada. Si otro programa tiene el archivo abierto, ciérralo e inténtalo de nuevo.",
+        "outdir_create" => "Error al crear la carpeta de salida '{path}': {err}",
+        "write_lyrics" => "Error al guardar el archivo de letra: {err}",
+        "write_synced" => "Error al guardar la letra sincronizada: {err}",
+        "need_source" => "Indica un enlace de YouTube o un archivo de audio local.",
+        "job_serialize" => "Error al preparar los datos del trabajo: {err}",
+        "server_died" => "El motor de IA se cerró inesperadamente antes de terminar. Consulta el registro en '{log}'.",
+        "pipeline_fail" => "No se pudo generar el paquete: {err}\n(registro completo en '{log}' y en 'pipeline_debug.log').",
+        "read_json" => "Error al leer el JSON intermedio '{path}': {err}",
+        "write_txt_final" => "Error al escribir el archivo .txt final: {err}",
+        "cancel_fail" => "Error al cancelar el proceso: {err}",
+        "no_song_json" => "No se encontró 'song_data.json' en '{path}'. Selecciona la carpeta de un paquete generado por USKMaker (la misma que elegiste como salida).",
+        "read_file" => "Error al leer '{path}': {err}",
+        "json_serialize" => "Error al preparar song_data.json: {err}",
+        "overlap_warning" => "Solapamiento entre la nota {a} (termina en el beat {aend}) y la nota {b} (empieza en el beat {bstart})",
+        "write_file" => "Error al guardar '{path}': {err}",
+        "write_txt_path" => "Error al escribir '{path}': {err}",
+        "open_folder" => "Error al abrir la carpeta: {err}",
+        "setup_spawn" => "Error al iniciar la configuración: {err}",
+        "setup_failed" => "La configuración falló. Consulta el registro en '{log}'.",
+        "read_tags" => "Error al leer las etiquetas del archivo: {err}",
+        "fetch_assets" => "Error al descargar los complementos: {err}",
+        "fetch_assets_failed" => "No se pudieron descargar los complementos (¿está configurado el entorno de IA?): {err}",
+        "deps_missing" => "El entorno de IA está incompleto: faltan las bibliotecas {mods} (la instalación no terminó). Vuelve a ejecutar 'Configurar entorno de IA'.",
+        "us_not_game" => "Este programa no es UltraStar Deluxe 2026.12.1 o posterior: {path}\nActualiza el juego o elige otro en Opciones > Avanzado.",
+        "us_no_song" => "No hay ningún archivo .txt de canción en esta carpeta: {path}",
+        "us_start" => "Error al abrir UltraStar Deluxe: {err}",
+        _ => return None,
+    })
+}
+
 /// Traduz as mensagens de erro que chegam à interface. O Rust não passa pelo
 /// i18n do frontend (i18n.tsx), então os templates PT/EN moram aqui. Os
 /// placeholders `{path}`/`{err}`/`{venv}`/`{log}`/`{script}` são preenchidos com
-/// `.replace()` no ponto de uso. `lang` vem do frontend ("pt" ou "en").
+/// `.replace()` no ponto de uso. `lang` vem do frontend ("pt", "en", "es" ou "pl").
 fn tr(lang: &str, key: &str) -> &'static str {
     if lang == "pl" {
         if let Some(msg) = tr_pl(key) {
+            return msg;
+        }
+    }
+    if lang == "es" {
+        if let Some(msg) = tr_es(key) {
             return msg;
         }
     }
@@ -921,6 +969,7 @@ async fn run_pipeline(
     if job_status.get("status").and_then(|s| s.as_str()) != Some("ok") {
         let fallback = match lang {
             "pl" => "nieznany błąd silnika AI",
+            "es" => "error desconocido en el motor de IA",
             "en" => "unknown sidecar error",
             _ => "erro desconhecido no sidecar",
         };

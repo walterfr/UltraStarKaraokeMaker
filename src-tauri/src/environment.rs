@@ -301,6 +301,7 @@ pub fn installer_language() -> Option<&'static str> {
 fn language_from_id(id: &str) -> Option<&'static str> {
     match id.trim().parse::<u32>().ok()? & 0x3ff {
         0x09 => Some("en"),
+        0x0a => Some("es"),
         0x15 => Some("pl"),
         0x16 => Some("pt"),
         _ => None,
@@ -314,6 +315,8 @@ mod tests {
     #[test]
     fn installer_language_ids() {
         assert_eq!(language_from_id("1033"), Some("en"));
+        assert_eq!(language_from_id("1034"), Some("es"));
+        assert_eq!(language_from_id("3082"), Some("es"));
         assert_eq!(language_from_id("1045\r\n"), Some("pl"));
         assert_eq!(language_from_id("1046"), Some("pt"));
         assert_eq!(language_from_id("2070"), Some("pt"));
