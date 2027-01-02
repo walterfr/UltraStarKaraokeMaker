@@ -1595,6 +1595,12 @@ body { overflow: hidden; }
 
 /* videos found for a song without a known link */
 .about-box.video-choice { box-sizing: border-box; width: min(1200px, 94vw); max-width: none; max-height: 92vh; overflow-y: auto; text-align: left; }
+.about-box.lang-mismatch-box { position: relative; max-width: 480px; text-align: left; }
+.about-box.lang-mismatch-box h2 { margin-top: 0; padding-right: 2.2rem; }
+.lang-mismatch-close { position: absolute; top: 12px; right: 12px; }
+.lang-mismatch-msg { white-space: pre-line; margin: 0.75rem 0 1.25rem; color: #d6d6e0; line-height: 1.45; }
+.lang-mismatch-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
+.lang-mismatch-actions .submit-button.compact { width: auto; margin: 0; }
 .video-choice-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.6rem; margin: 0.8rem 0; }
 .video-choice-list > div { display: flex; flex-direction: column; justify-content: space-between; gap: 0.4rem; min-width: 0; border: 2px solid #33333f; border-radius: 8px; padding: 0.5rem; background: #14141b; }
 .video-choice-list > .chosen { border-color: #4f8ef7; }

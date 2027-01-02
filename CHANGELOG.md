@@ -4,6 +4,12 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [Unreleased]
+
+### Corrigido
+
+- **Aviso de idioma divergente**: fechar o diálogo com `X`, `Esc` ou clicando fora agora cancela a geração/adição à fila em vez de prosseguir com o idioma atual.
+
 ## [2.20.0] - 2026-12-30
 
 Sete contribuições de @Gacek56: cópias de segurança na Revisão, capa anterior guardada, música de volta ao formulário, prévia da atualização das ferramentas de IA, marcas na letra, vídeo do link da música e instalador em polonês.
