@@ -311,12 +311,17 @@ def test_ass_emite_um_dialogue_por_linha_cantada():
     assert len(principais) == 2
 
 
-def test_ass_mostra_a_proxima_linha_como_previa():
+def test_ass_alterna_dois_slots_sem_previa_cinza():
+    from pipeline.video_export import MARGIN_V_MAIN, MARGIN_V_NEXT
     ass = _ass_of_two_lines()
     previas = [l for l in ass.splitlines() if ",Next," in l]
-    # 1 prévia (a 2ª linha aparecendo embaixo durante a 1ª) + 1 contagem
-    # regressiva (o intervalo até a 2ª linha passa de 4 s neste fixture).
-    assert len(previas) == 2
+    # Sem prévia cinza: só a contagem regressiva (o intervalo até a 2ª linha
+    # passa de 4 s neste fixture).
+    assert len(previas) == 1
+    principais = [l for l in ass.splitlines() if ",Main," in l]
+    assert len(principais) == 2
+    assert int(principais[0].split(",")[7]) == MARGIN_V_MAIN
+    assert int(principais[1].split(",")[7]) == MARGIN_V_NEXT
 
 
 def test_dueto_usa_estilo_proprio_para_o_segundo_cantor():
@@ -329,18 +334,24 @@ def test_sem_dueto_nao_cria_estilo_do_p2():
     assert "MainP2" not in _ass_of_two_lines(duet=False)
 
 
-def test_linha_nunca_aparece_antes_da_anterior_terminar():
+def test_linha_nunca_aparece_antes_da_anterior_no_mesmo_slot_terminar():
     """
-    O lead-in adianta a linha em ~2 s para dar tempo de ler. Em música rápida
-    isso faria a linha nova nascer POR CIMA da anterior ainda na tela. O
-    aparecimento é limitado pelo fim da anterior - este teste tranca isso.
+    Dois slots fixos alternados: linha 0 (cima) e linha 1 (baixo) podem dividir
+    a tela, mas linha 2 (cima, mesmo slot da 0) nunca nasce por cima da 0.
     """
-    # duas linhas coladas: a 2ª começa 0,5 s depois do fim da 1ª
-    notes = [_note(0, 16, "um"), _note(24, 16, "dois")]
-    ass = build_ass(_song(notes, [0]))
-    starts = [l.split(",")[1] for l in ass.splitlines()
-              if l.startswith("Dialogue:") and ",Main," in l]
-    assert starts[1] >= "0:00:01.00"  # fim da 1ª linha, não 0:00:00.00
+    notes = [_note(0, 16, "um"), _note(24, 16, "dois"), _note(48, 16, "tres")]
+    ass = build_ass(_song(notes, [0, 1]))
+    principais = [l for l in ass.splitlines()
+                  if l.startswith("Dialogue:") and ",Main," in l]
+    assert len(principais) == 3
+    end0 = _parse_dialogue(principais[0])[0]
+    start2 = _parse_dialogue(principais[2])[0]
+    # 1ª linha termina em 1,00 s (16 beats a 240 BPM) + LINGER
+    assert start2 >= 1.00
+    assert start2 > end0
+    # slots alternados: cima, baixo, cima
+    margins = [int(l.split(",")[7]) for l in principais]
+    assert margins[0] == margins[2] and margins[0] != margins[1]
 
 
 def test_musica_sem_notas_gera_ass_valido():
@@ -507,3 +518,20 @@ def test_refazer_video_aceita_json_de_chart_importado(tmp_path, monkeypatch):
     monkeypatch.setattr(video_export, "export_karaoke_video", lambda song, *a, **k: song)
     song = video_export.rerender_from_folder(tmp_path)
     assert song.notes[0].text == "la"
+
+
+@pytest.mark.parametrize("ext", [".mp4", ".jpg"])
+def test_background_mantem_proporcao_sem_cortar(tmp_path, ext):
+    """
+    Capas quadradas (1:1) ou verticais não devem ser ampliadas e cortadas
+    (zoom) para preencher 1280x720: usamos decrease + pad com cor #0D1220.
+    """
+    from pipeline.video_export import _background_input_args
+
+    bg = tmp_path / f"cover{ext}"
+    bg.write_bytes(b"x")
+    _, flt = _background_input_args(bg)
+    assert "force_original_aspect_ratio=decrease" in flt
+    assert "pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=0x0D1220" in flt
+    assert "force_original_aspect_ratio=increase" not in flt
+    assert "crop=" not in flt
