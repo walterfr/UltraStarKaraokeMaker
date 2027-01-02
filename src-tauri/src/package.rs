@@ -57,6 +57,12 @@ pub struct PackageAnalysis {
     has_cover: bool,
     has_bg: bool,
     has_video: bool,
+    /// Caminhos completos dos três, para as prévias do painel.
+    cover_path: Option<String>,
+    bg_path: Option<String>,
+    video_path: Option<String>,
+    /// O áudio do jogo, para comparar a duração com a do vídeo.
+    audio_path: Option<String>,
     /// Caminho do .txt quando source == "txt" (para inserir os headers
     /// #COVER/#VIDEO/#BACKGROUND ao baixar o asset).
     txt_path: Option<String>,
@@ -91,6 +97,24 @@ fn asset_present(dir: &Path, name: &Option<String>) -> bool {
         .unwrap_or(false)
 }
 
+fn asset_path(dir: &Path, name: &Option<String>) -> Option<String> {
+    let name = name.as_ref().filter(|_| asset_present(dir, name))?;
+    Some(dir.join(name).to_string_lossy().to_string())
+}
+
+/// The cover, background or video the package uses, only when it is a file
+/// directly in the folder. `kind`: "cover", "background" or "video".
+pub fn media_path(dir: &str, kind: &str) -> Option<PathBuf> {
+    let a = analyze_package(dir.to_string());
+    let path = PathBuf::from(match kind {
+        "cover" => a.cover_path,
+        "background" => a.bg_path,
+        _ => a.video_path,
+    }?);
+    let inside = std::fs::canonicalize(path.parent()?).ok()? == std::fs::canonicalize(dir).ok()?;
+    (inside && path.is_file()).then_some(path)
+}
+
 #[tauri::command]
 pub fn analyze_package(dir: String) -> PackageAnalysis {
     let d = PathBuf::from(&dir);
@@ -102,6 +126,10 @@ pub fn analyze_package(dir: String) -> PackageAnalysis {
         has_cover: false,
         has_bg: false,
         has_video: false,
+        cover_path: None,
+        bg_path: None,
+        video_path: None,
+        audio_path: None,
         txt_path: None,
     };
 
@@ -117,6 +145,10 @@ pub fn analyze_package(dir: String) -> PackageAnalysis {
                 has_cover: asset_present(&d, &song.cover_filename),
                 has_bg: asset_present(&d, &song.background_filename),
                 has_video: asset_present(&d, &song.video_filename),
+                cover_path: asset_path(&d, &song.cover_filename),
+                bg_path: asset_path(&d, &song.background_filename),
+                video_path: asset_path(&d, &song.video_filename),
+                audio_path: asset_path(&d, &Some(song.mp3_filename.clone())),
                 txt_path: None,
             };
         }
@@ -134,6 +166,10 @@ pub fn analyze_package(dir: String) -> PackageAnalysis {
             has_cover: asset_present(&d, &get("COVER")),
             has_bg: asset_present(&d, &get("BACKGROUND")),
             has_video: asset_present(&d, &get("VIDEO")),
+            cover_path: asset_path(&d, &get("COVER")),
+            bg_path: asset_path(&d, &get("BACKGROUND")),
+            video_path: asset_path(&d, &get("VIDEO")),
+            audio_path: asset_path(&d, &get("MP3").or_else(|| get("AUDIO"))),
             txt_path: Some(p.to_string_lossy().to_string()),
         };
     }
@@ -830,5 +866,22 @@ mod imported_chart_tests {
         save_song(d, song, "pt".into(), false).unwrap();
         assert_eq!(std::fs::read_to_string(&vizinho).unwrap(), "intacto");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_media_of_the_song_folder_is_deleted_or_opened() {
+        let base = std::env::temp_dir().join(format!("uskmaker_media_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let song = base.join("song");
+        std::fs::create_dir_all(&song).unwrap();
+        for f in [song.join("v.mp4"), base.join("other.jpg")] {
+            std::fs::write(f, b"x").unwrap();
+        }
+        std::fs::write(song.join("a.txt"), "#TITLE:t\n#ARTIST:a\n#COVER:../other.jpg\n#VIDEO:v.mp4\n#BPM:300\n: 0 1 0 a\nE\n").unwrap();
+        let dir = song.to_string_lossy().to_string();
+        assert_eq!(super::media_path(&dir, "video"), Some(song.join("v.mp4")));
+        assert_eq!(super::media_path(&dir, "cover"), None);
+        assert_eq!(super::media_path(&dir, "background"), None);
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

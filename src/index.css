@@ -1561,29 +1561,65 @@ body { overflow: hidden; }
 
 /* Painel de análise de pacote na revisão (sugestão de download de assets) */
 .asset-panel {
-  max-width: 640px;
+  max-width: 1100px;
   margin: 0 auto;
   padding: 2rem 1.5rem;
 }
 .asset-panel h2 { margin: 0 0 0.25rem; font-size: 1.2rem; }
 .asset-panel .subtitle { margin: 0 0 1.2rem; }
-.asset-list {
-  list-style: none;
-  margin: 0 0 1rem;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
+.media-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  align-items: end;
+  gap: 1rem;
+  margin-bottom: 1rem;
 }
-.asset-list li {
-  padding: 0.5rem 0.8rem;
-  border: 1px solid #26262f;
-  border-radius: 6px;
-  background: #17171f;
+.media-tile { margin: 0; min-width: 0; }
+.media-tile figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.4rem;
+  margin-bottom: 0.45rem;
   font-size: 0.9rem;
 }
-.asset-list li.have { color: #7fc98f; }
-.asset-list li.miss { color: #c99a7f; }
+.media-tile figcaption > span:first-child { margin-right: auto; }
+.media-tile .have { color: #7fc98f; }
+.media-tile .miss { color: #c99a7f; }
+.length-warning { flex-basis: 100%; color: #ffc46b; font-size: 0.82rem; cursor: help; }
+.media-box {
+  aspect-ratio: 16 / 9;
+  box-sizing: border-box;
+  border: 1px solid #26262f;
+  border-radius: 6px;
+  background: #0d0d12;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.media-box.empty { border-style: dashed; background: #17171f; color: #8c8c9e; }
+.media-box video, .media-zoom img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.media-zoom { width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.media-note { max-height: 100%; box-sizing: border-box; overflow-y: auto; margin: 0; padding: 0.6rem 0.9rem; text-align: center; font-size: 0.82rem; color: #b8b8c4; }
+.media-note .mini-button { margin: 0.15rem; }
+.media-note p { margin: 0 0 0.5rem; }
+.media-note progress { width: min(260px, 100%); display: block; margin: 0 auto 0.5rem; accent-color: #4f8ef7; }
+.media-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(8, 8, 12, 0.9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  padding: 1rem;
+  cursor: zoom-out;
+}
+.media-lightbox img { min-height: 0; max-width: 100%; flex: 0 1 auto; object-fit: contain; }
+.asset-actions[inert] { opacity: 0.5; }
 .asset-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1591,7 +1627,7 @@ body { overflow: hidden; }
   margin-top: 1rem;
   align-items: center;
 }
-.asset-actions .submit-button.compact { margin-top: 0; }
+.asset-actions .submit-button.compact { margin-top: 0; width: auto; }
 
 /* videos found for a song without a known link */
 .about-box.video-choice { box-sizing: border-box; width: min(1200px, 94vw); max-width: none; max-height: 92vh; overflow-y: auto; text-align: left; }

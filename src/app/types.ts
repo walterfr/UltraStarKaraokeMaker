@@ -31,6 +31,10 @@ export interface PackageAnalysis {
   hasCover: boolean;
   hasBg: boolean;
   hasVideo: boolean;
+  coverPath: string | null;
+  bgPath: string | null;
+  videoPath: string | null;
+  audioPath: string | null;
   txtPath: string | null;
 }
 
